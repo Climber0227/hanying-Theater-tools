@@ -379,13 +379,13 @@ function ZoneTeam({ team }) {
     );
 }
 
-function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId, action }) {
+function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId, action, showDelete = false }) {
     if (rows.length === 0) return null;
     const hasTeam = s => (s.zones || []).some(z => (z.team || []).length > 0);
     return (
         <>
             <div className="score-history-title">
-                历史记录
+                <span className="score-history-name">历史记录</span>
                 {action && <div className="score-history-action">{action}</div>}
                 {tip && <span className="score-history-tip">{tip}</span>}
             </div>
@@ -398,7 +398,7 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                         {columns.map((c, i) => <th key={i}>{c}</th>)}
                         <th>总分</th>
                         {onTeam && <th>阵容</th>}
-                        <th></th>
+                        {showDelete && <th></th>}
                     </tr>
                 </thead>
                 <tbody>
@@ -408,7 +408,7 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                                 <td>
                                     {s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}
                                     {s.roleId && currentRoleId && String(s.roleId) !== String(currentRoleId) && (
-                                        <em className="score-src alien" title={`这条记录属于角色 ${s.roleId}，不是当前账号（旧版同步串号残留），可以删除`}>
+                                        <em className="score-src alien" title={`这条记录属于角色 ${s.roleId}，不是当前账号（旧版同步串号残留），不会被当成本角色的记录`}>
                                             他号
                                         </em>
                                     )}
@@ -442,7 +442,7 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                                     )}
                                 </td>
                             )}
-                            <td><button className="score-delete" onClick={() => onDelete(s.week)}>删除</button></td>
+                            {showDelete && <td><button className="score-delete" onClick={() => onDelete && onDelete(s.week)}>删除</button></td>}
                         </tr>
                     ))}
                 </tbody>
@@ -837,7 +837,11 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                             disabled={rebuild.state === 'running' || rankSync.state === 'running'}
                             title="拿游戏 UID 去查官方历史接口 + 榜单库：补全每周分数、阵容、名次，没上榜的周标出来"
                         >
-                            {rebuild.state === 'running' || rankSync.state === 'running' ? '补全中…' : '补全历史'}
+                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                <path d="M8 2.2a5.8 5.8 0 1 0 5.53 7.55" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                                <path d="M13.4 2v3.6H9.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            <span>{rebuild.state === 'running' || rankSync.state === 'running' ? '补全中…' : '补全历史'}</span>
                         </button>
                     ) : null}
                     tip="区排名 #同阵容名次/总人数 · 排名按该周所处段位（传奇/英雄…）计算，总分旁为该段位总榜排名，未进前100显示晋级差距"
