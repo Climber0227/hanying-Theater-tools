@@ -6,7 +6,8 @@
 //   · 库里有该周但该玩家没上榜 → missing 标记（渲染成「该周未上榜」）
 import { DIFFICULTY_OPTIONS } from './config.js';
 import { readScores, writeScores } from './scoreStore.js';
-import { toWeek } from '../utils/scores.js';
+import { loadWeekSnapshots } from './snapshot.js';
+import { mergeRecord, toWeek } from '../utils/scores.js';
 
 const API = '/api/wz-ranks';
 const RANK_TO_GRADE = { 1: 'B', 2: 'A', 3: 'S', 4: 'SS', 5: 'SSS', 6: 'SSS+' };
@@ -77,6 +78,36 @@ function toMissingRecord(week, finish, roleId) {
         timestamp: finish || 0,
         missing: true,
         source: 'rank-db',
+        roleId: roleId ? String(roleId) : undefined
+    };
+}
+
+// 服务端每日快照（wz_player_weeks）→ 记录：最新周 / 镜像库还没抓到的周用它兜底
+function fromSnapshot(snap, roleId) {
+    const meta = difficultyMeta(snap.difficulty);
+    const zones = (snap.zones || []).map(z => ({
+        name: z.name || '',
+        score: z.score || 0,
+        team: z.team || [],
+        subZones: z.subZones || [],
+        times: z.times || 0,
+        teamRank: 0,
+        teamTotal: 0
+    }));
+    const finish = snap.week_finish ? Date.parse(snap.week_finish) : 0;
+    return {
+        week: toWeek(snap.week),
+        diff: meta.diff,
+        groupName: meta.groupName,
+        groupLevel: meta.groupLevel,
+        zones,
+        total: Number(snap.total) || zones.reduce((a, z) => a + z.score, 0),
+        totalRank: 0,
+        totalDiff: 0,
+        challengeTimes: 0,
+        timestamp: finish || (snap.updated_at ? Date.parse(snap.updated_at) : 0) || 0,
+        source: 'kuro-snapshot',
+        locked: !!snap.locked, // 服务端按 week_finish 判定：结算后锁定，不再被覆盖
         roleId: roleId ? String(roleId) : undefined
     };
 }
@@ -173,8 +204,28 @@ export async function syncHistoryRanks(roleId) {
         next.push(rec);
     }
 
+    // 最新周兜底：镜像库只到「上周」，本周（以及镜像库还没抓到的周）用服务端每日快照
+    // —— 快照来自库街区接口，是这一周的官方值；结算后服务端标 locked，优先级压过一切实时记录
+    let snapshotWeeks = 0;
+    try {
+        const snapshots = await loadWeekSnapshots(roleId, 594, 700);
+        if (snapshots.length) {
+            const byWeek = new Map(next.map(r => [String(r.week), r]));
+            snapshots.forEach(snap => {
+                const week = String(snap.week);
+                if (covByWeek.has(week)) return; // 镜像库有该周就不要快照（榜单库才是结算值）
+                const rec = fromSnapshot(snap, roleId);
+                const exist = byWeek.get(week);
+                byWeek.set(week, exist ? mergeRecord(exist, rec, { roleId }) : rec);
+                snapshotWeeks++;
+            });
+            next.length = 0;
+            byWeek.forEach(r => next.push(r));
+        }
+    } catch { /* 快照表未建/不可用时静默跳过，不影响榜单库核对 */ }
+
     const all = next.length ? writeScores('wz', next, { roleId }) : local;
     // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖周数；real = 真正有分数的周数
     const real = (all || []).filter(s => !s.missing && (s.total || 0) > 0).length;
-    return { checked: coverage.length, added, updated, missing, fallback, weeks: all.length, mirrorWeeks: coverage.length, real };
+    return { checked: coverage.length, added, updated, missing, fallback, snapshotWeeks, weeks: all.length, mirrorWeeks: coverage.length, real };
 }

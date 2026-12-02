@@ -688,6 +688,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             if (res.updated) bits.push(`更新 ${res.updated} 周`);
             if (res.fallback) bits.push(`${res.fallback} 周库里未上榜、用你自己的记录兜底`);
             if (res.missing) bits.push(`${res.missing} 周未上榜（两边都没进前100）`);
+            if (res.snapshotWeeks) bits.push(`${res.snapshotWeeks} 周用库街区快照（最新周）`);
             setRankSync({
                 state: 'done',
                 msg: `已按榜单库同步 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`

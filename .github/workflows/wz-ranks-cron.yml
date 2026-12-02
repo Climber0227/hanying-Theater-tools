@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 脚本只存在于 refactor-react，默认分支 main 里没有
+          ref: refactor-react
 
       - uses: actions/setup-python@v5
         with:
