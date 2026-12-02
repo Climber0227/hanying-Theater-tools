@@ -5,7 +5,8 @@ import { chromium } from 'playwright';
 const URL = process.argv[2] || 'https://jiatenghui.icu/#mine';
 const ROLE_ID = '46126488';
 
-const cloudStore = {}; // 模拟服务端 user_data：PUT 进来的键值
+const cloudStore = {};
+let rankHits = 0; // 模拟服务端 user_data：PUT 进来的键值
 const wzMock = {
     status: 'success',
     data: {
@@ -22,8 +23,13 @@ const wzMock = {
 };
 const rankMock = {
     status: 'success',
+    data: {
     weeks: [{ week: 598, difficulty: 16, playerName: '摸鱼の仔仔', total: 1234567, rank: 88, zones: [], start: '2026-11-22T21:00:00Z', finish: '2026-11-29T10:00:00Z' }],
-    coverage: { from: 488, to: 599, finish: '2026-12-06T10:00:00Z', length: 111 }
+    coverage: [
+        { week: 598, finish: '2026-11-29T10:00:00Z' },
+        { week: 597, finish: '2026-11-22T10:00:00Z' }
+    ]
+    }
 };
 
 const wire = async page => {
@@ -42,7 +48,10 @@ const wire = async page => {
     });
     await page.route('**/servers/cn/warzone/current/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wzMock) }));
     await page.route('**/servers/cn/ppc/current/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', data: { ppc: { activity: 599, bosses: [] } } }) }));
-    await page.route('**/api/wz-ranks?**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rankMock) }));
+    await page.route(/\/api\/wz-ranks/, r => {
+        rankHits++;
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rankMock) });
+    });
 };
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -75,6 +84,7 @@ cloudStore.role_server = '1000';
 // ---- 设备 B：只保留登录态，uid 本地被清（等价换设备）----
 const b = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 b.on('pageerror', e => errors.push(String(e)));
+b.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 120)); });
 await wire(b);
 await b.addInitScript(() => {
     localStorage.clear();
@@ -89,6 +99,7 @@ const bRole = await b.evaluate(() => localStorage.getItem('huaxu_role_id'));
 const bBtn = b.locator('.msh-rebuild', { hasText: '同步历史排行榜' }).first();
 await bBtn.click().catch(() => {});
 await b.waitForTimeout(2500);
+const bConsole = [];
 const bMsg = await b.locator('.msh-rebuild-msg').first().textContent().catch(() => '');
 
 console.log(JSON.stringify({
@@ -96,6 +107,7 @@ console.log(JSON.stringify({
     cloudHasRole: cloudStore.role_id || null,
     deviceB_uid_after_login: bRole,
     deviceB_sync_msg: bMsg,
+    rankHits,
     errors: errors.slice(0, 4)
 }, null, 2));
 
