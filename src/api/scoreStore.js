@@ -2,7 +2,7 @@
 // - 登录后：写盘 = 立刻 PUT 云端；PUT 失败进待上传队列，下次打开/登录时自动补传
 // - 未登录：只读缓存（不写新记录）——UI 层已经拦住写入，这里再兜一层
 // - 读：登录时以云端为准（auth.init 拉取后 setSyncStamp 重读）；未登录读缓存
-import { auth } from './auth.js';
+import { auth, scoreCloudKey } from './auth.js';
 import { SCORE_KINDS, MAX_KEEP, normalizeScores, toWeek } from '../utils/scores.js';
 
 export { SCORE_KINDS } from '../utils/scores.js';
@@ -100,7 +100,9 @@ export function syncScores(kind, list, { allowShrink = false } = {}) {
             queued.delete(kind);
             const data = Array.isArray(job.list) ? job.list : readScores(kind);
             try {
-                lastResult = await auth.syncToCloud(conf.cloudKey, data, { allowShrink: job.allowShrink });
+                // 云端按游戏 uid 分开存：wz_scores:46126488
+                const rid = (data.find(r => r && r.roleId) || {}).roleId || (auth.getRole() || {}).roleId || '';
+                lastResult = await auth.syncToCloud(scoreCloudKey(conf.cloudKey, rid), data, { allowShrink: job.allowShrink });
             } catch {
                 lastResult = false;
             }

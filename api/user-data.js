@@ -9,11 +9,16 @@ const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseKey = (process.env.SUPABASE_SERVICE_KEY || '').replace(/[\r\n\s]/g, '');
 const supabase = createClient(supabaseUrl, supabaseKey);
 
-const ALLOWED_KEYS = [
-    'role_id', 'role_server', 'role_name','bind', 'history', 'follows', 'wz_scores', 'ppc_scores', 'kuro_token', 'kuro_phone'];
-// 覆盖前留一版的键（云端没有历史版本，事故时靠这里回滚）
-const BACKUP_OF = { wz_scores: 'wz_scores_bak', ppc_scores: 'ppc_scores_bak' };
-const READABLE_KEYS = [...ALLOWED_KEYS, ...Object.values(BACKUP_OF)];
+const BASE_KEYS = [
+    'role_id', 'role_server', 'role_name', 'bind', 'history', 'follows', 'kuro_token', 'kuro_phone'];
+// 分数改为按游戏 UID 存：wz_scores:46126488 / ppc_scores:46126488
+// 无后缀的 wz_scores / ppc_scores 是旧数据（整包，未区分角色），保留可读可写，用于迁移期兼容
+const SCORE_KEY_RE = /^(wz|ppc)_scores(:d{4,12})?$/;
+const isScoreKey = k => typeof k === 'string' && SCORE_KEY_RE.test(k);
+const isAllowedKey = k => BASE_KEYS.indexOf(k) >= 0 || isScoreKey(k);
+const backupKeyOf = k => (isScoreKey(k) ? `${k}_bak` : null);
+const ALLOWED_KEYS = BASE_KEYS;   // 兼容旧引用
+const READABLE_KEYS = BASE_KEYS;  // 兼容旧引用
 
 // 新写入的周数明显少于旧值时不直接覆盖：合并（本地已有的周不丢），并把旧值留到 *_bak
 function mergeScoreArrays(oldVal, newVal) {
@@ -106,7 +111,7 @@ module.exports = async function handler(req, res) {
         if (req.method === 'PUT') {
             const { key, data: payload } = req.body;
 
-            if (!ALLOWED_KEYS.includes(key)) {
+            if (!isAllowedKey(key)) {
                 return res.status(400).json({ error: '无效的数据类型' });
             }
 
@@ -114,7 +119,7 @@ module.exports = async function handler(req, res) {
             // 例外：客户端显式声明本次是「用户主动删除」（x-huaxu-shrink: 1），此时不合并，只留备份
             const allowShrink = String(req.headers['x-huaxu-shrink'] || '') === '1';
             let toSave = payload;
-            const backupKey = BACKUP_OF[key];
+            const backupKey = backupKeyOf(key);
             if (backupKey) {
                 const { data: rows } = await supabase
                     .from('user_data')
@@ -164,7 +169,7 @@ module.exports = async function handler(req, res) {
         if (req.method === 'DELETE') {
             const { key } = req.body;
 
-            if (!ALLOWED_KEYS.includes(key)) {
+            if (!isAllowedKey(key)) {
                 return res.status(400).json({ error: '无效的数据类型' });
             }
 

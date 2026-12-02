@@ -4,6 +4,17 @@ import { mergeScores } from '../utils/scores.js';
 const AUTH_TOKEN_KEY = 'huaxu_auth_token';
 // 本地分数归属哪个账号：换号登录时不能把上一个人的历史带进新账号
 const SCORES_OWNER_KEY = 'huaxu_scores_owner';
+// 分数云端键：wz_scores:46126488（按游戏 uid 分开存），无后缀的是历史整包数据
+const SCORE_CLOUD_RE = /^(wz|ppc)_scores(?::(d{4,12}))?$/;
+const SCORE_KINDS_OF_CLOUD = { wz_scores: 'wz_scores', ppc_scores: 'ppc_scores' };
+export function scoreCloudKey(cloudKey, roleId) {
+    const rid = roleId == null ? '' : String(roleId);
+    return rid && /^d{4,12}$/.test(rid) ? `${cloudKey}:${rid}` : cloudKey;
+}
+export function parseScoreCloudKey(key) {
+    const m = typeof key === 'string' ? key.match(SCORE_CLOUD_RE) : null;
+    return m ? { cloudKey: `${m[1]}_scores`, roleId: m[2] || '' } : null;
+}
 // 每个账号私有的本地键：换号时必须清掉（分数 + 库街区 uid + 同步快照）
 const SCORE_LOCAL_KEYS = [
     'my_wz_scores', 'my_ppc_scores', 'my_wz_today_samples', 'my_wz_last_sync',
@@ -252,6 +263,7 @@ export const auth = {
             });
         }
         localStorage.setItem(SCORES_OWNER_KEY, me);
+        this._maybeSplitScores();
     },
 
     async _pullFromCloud() {
@@ -269,6 +281,19 @@ export const auth = {
 
     // 把云端数据写回 localStorage（init 和 _pullFromCloud 共用）
     _applyCloudData(data) {
+        // 先处理按 uid 分开存的分数（wz_scores:46126488），它们没有固定的 STORAGE_KEYS 映射
+        Object.entries(data).forEach(([key, v]) => {
+            const parsed = parseScoreCloudKey(key);
+            if (!parsed || !parsed.roleId) return;
+            const storageKey = STORAGE_KEYS[parsed.cloudKey];
+            if (!storageKey || !Array.isArray(v)) return;
+            let local = [];
+            try { local = JSON.parse(localStorage.getItem(storageKey)) || []; } catch { local = []; }
+            const stamped = v.map(rec => (rec && rec.roleId ? rec : { ...rec, roleId: parsed.roleId }));
+            const merged = mergeScores(local, stamped, { roleId: parsed.roleId });
+            localStorage.setItem(storageKey, JSON.stringify(merged));
+        });
+
         Object.entries(STORAGE_KEYS).forEach(([cloudKey, storageKey]) => {
             if (data[cloudKey] == null) return;
             const v = data[cloudKey];
@@ -289,6 +314,7 @@ export const auth = {
                 localStorage.setItem('kurobbs_bound_user', this.playerId);
             }
         });
+        this._maybeSplitScores();
     },
 
     async _pushToCloud() {
@@ -299,6 +325,28 @@ export const auth = {
             if (PUSH_EXCLUDE.has(cloudKey)) continue; // 库街区绑定只在主动绑定时推送
             const raw = localStorage.getItem(storageKey);
             if (!raw) continue;
+            // 分数类：按记录里的 roleId 拆成 wz_scores:uid 逐组推送
+            if (SCORE_KINDS_OF_CLOUD[cloudKey]) {
+                let list;
+                try { list = JSON.parse(raw); } catch { continue; }
+                if (!Array.isArray(list)) continue;
+                const groups = new Map();
+                for (const rec of list) {
+                    if (!rec || rec.week == null) continue;
+                    const rid = String(rec.roleId || (this.getRole() || {}).roleId || '');
+                    const pushKey = scoreCloudKey(cloudKey, rid);
+                    if (!groups.has(pushKey)) groups.set(pushKey, []);
+                    groups.get(pushKey).push(rec);
+                }
+                groups.forEach((rows, pushKey) => {
+                    jobs.push(fetch(USER_DATA_API, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.token}` },
+                        body: JSON.stringify({ key: pushKey, data: rows })
+                    }).catch(() => null));
+                });
+                continue;
+            }
             let payload;
             try {
                 payload = STRING_KEYS.has(cloudKey) ? raw : JSON.parse(raw);
@@ -315,6 +363,49 @@ export const auth = {
             }).catch(() => null));
         }
         await Promise.all(jobs);
+    },
+
+    _maybeSplitScores() {
+        try {
+            const rid = (this.getRole() || {}).roleId || '';
+            if (!rid || localStorage.getItem('huaxu_scores_uid_split') === rid) return;
+            this.splitScoresByUid().then(ok => {
+                if (ok) localStorage.setItem('huaxu_scores_uid_split', rid);
+            }).catch(() => { /* 忽略 */ });
+        } catch { /* 忽略 */ }
+    },
+
+    // 把历史整包数据按游戏 uid 拆开存（wz_scores → wz_scores:<uid>）
+    // 老记录没有 roleId，归到当前绑定的 uid 上；同周重复由服务端 mergeScoreArrays 按 timestamp 取胜者
+    async splitScoresByUid() {
+        if (!this.token || !USER_DATA_API) return false;
+        const me = (this.getRole() || {}).roleId || '';
+        if (!me) return false;
+        const jobs = [];
+        for (const [cloudKey, storageKey] of Object.entries(SCORE_KINDS_OF_CLOUD)) {
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem(STORAGE_KEYS[cloudKey])) || []; } catch { list = []; }
+            if (!Array.isArray(list) || !list.length) continue;
+            const stamped = list
+                .filter(rec => rec && rec.week != null)
+                .map(rec => (rec.roleId ? rec : { ...rec, roleId: me }));
+            localStorage.setItem(STORAGE_KEYS[cloudKey], JSON.stringify(stamped));
+            const groups = new Map();
+            for (const rec of stamped) {
+                const k = scoreCloudKey(cloudKey, rec.roleId || me);
+                if (!groups.has(k)) groups.set(k, []);
+                groups.get(k).push(rec);
+            }
+            groups.forEach((rows, k) => {
+                jobs.push(fetch(USER_DATA_API, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.token}` },
+                    body: JSON.stringify({ key: k, data: rows })
+                }).catch(() => null));
+            });
+        }
+        await Promise.all(jobs);
+        return jobs.length > 0;
     },
 
     async syncToCloud(key, data, { allowShrink = false } = {}) {
