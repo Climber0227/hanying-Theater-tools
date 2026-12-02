@@ -352,6 +352,11 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                             {groupCol && (
                                 <td>
                                     {s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}
+                                    {s.roleId && String(s.roleId) !== String(roleId || '') && (
+                                        <em className="score-src alien" title={`这条记录属于角色 ${s.roleId}，不是当前账号（旧版同步串号残留），可以删除`}>
+                                            他号
+                                        </em>
+                                    )}
                                     <em
                                         className={`score-src ${s.source === 'kuro-history' ? 'official' : 'legacy'}`}
                                         title={s.source === 'kuro-history'
@@ -1895,7 +1900,8 @@ export default function MinePage() {
                 total,
                 totalRank: totalRank > 0 ? totalRank : 0,
                 totalDiff: totalDiff > 0 ? totalDiff : 0,
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                roleId: selRole ? String(selRole.roleId) : ''
             }]);
             savedWz = true;
 
