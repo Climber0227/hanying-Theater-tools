@@ -2763,3 +2763,21 @@
     .week-zone-score { font-size: 14px; }
     .week-team-btn { padding: 4px 10px; font-size: 10px; min-height: 30px; }
 }
+
+/* 有分数但没进该段位前100：与「未上榜」（压根没打）区分开 */
+.score-total-rank.warn,
+.score-cell-rank.warn {
+    color: #b07a12;
+    background: rgba(176, 122, 18, 0.1);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-style: normal;
+    font-weight: 500;
+}
+
+.msh-login-hint {
+    font-size: 12px;
+    color: var(--text-3, #8b929e);
+    margin-left: 8px;
+    white-space: nowrap;
+}

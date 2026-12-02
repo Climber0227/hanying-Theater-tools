@@ -567,6 +567,10 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
     }, [scores]);
 
     const del = week => {
+        if (!auth.isLoggedIn()) {
+            setRebuild({ state: 'error', msg: '未登录：记录只读，登录后才会写入云端' });
+            return;
+        }
         const next = removeScore('wz', week);
         setScores(next);
         onChanged && onChanged();
@@ -599,6 +603,10 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
 
     // 用官方历史接口重建历史（云端被覆盖 / 换设备 / 新账号都能补齐）
     const runRebuild = async auto => {
+        if (!auth.isLoggedIn()) {
+            setRebuild({ state: 'error', msg: '未登录：战区记录只读，登录后才会写入云端' });
+            return;
+        }
         if (!roleId || rebuildBusyRef.current) return;
         rebuildBusyRef.current = true;
         setRebuild({ state: 'running', msg: auto ? '正在按官方历史补全…' : '正在拉取官方历史，约 10 秒…' });
@@ -645,6 +653,10 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
     // 核对历史排行榜：读我们自己的榜单镜像库（488 周起每周 × 16 段位的 top100 已落库），
     // 按 roleId 找出自己每周的分数/段位/阵容/名次；库里抓过但自己没进前100 → 标记「该周未上榜」
     const runRankSync = async () => {
+        if (!auth.isLoggedIn()) {
+            setRankSync({ state: 'error', msg: '未登录：战区记录只读，登录后才会写入云端' });
+            return;
+        }
         if (!roleId || rankSyncBusyRef.current) return;
         // 没绑定库街区时 roleId 会退化成账号 id（手机号/用户名），拿去查库必然查不到
         if (!/^\d{5,9}$/.test(String(roleId)) || /^1[3-9]\d{9}$/.test(String(roleId))) {
@@ -770,6 +782,10 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             {rankSync.msg && <div className={`msh-rebuild-msg ${rankSync.state}`}>{rankSync.msg}</div>}
             {scores.length === 0 ? (
                 <div className="mine-empty">同步一次分数后，这里会显示本周曲线与每周历史</div>
+            ) : !auth.isLoggedIn() ? (
+                <div className="mine-empty mine-empty-lock">
+                    战区历史记录只存在云端，登录后查看（未登录时不记录、不同步）
+                </div>
             ) : (
                 <>
             <MyTrendSection zones={zones} syncStamp={syncStamp} />
@@ -814,13 +830,19 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                                 {recalcOneRef.current === String(s.week) ? '…' : '重算'}
                                             </button>
                                         )
-                                        : <em className="score-cell-rank off">未上榜</em>)}
+                                        : (z.score > 0
+                                            ? <em className="score-cell-rank warn" title="这周有分数，但没进该段位前100">未进前100</em>
+                                            : <em className="score-cell-rank off">未上榜</em>))}
                             </div>
                         </td>
                     )))}
                     renderTotalRank={s => {
                         if (s.missing) return <em className="score-total-rank off">未上榜</em>;
-                        if (!s.totalRank) return <em className="score-total-rank off">未上榜</em>;
+                        if (!s.totalRank) {
+                            return s.total > 0
+                                ? <em className="score-total-rank warn" title="这周有分数，但没进该段位前100">未进前100</em>
+                                : <em className="score-total-rank off">未上榜</em>;
+                        }
                         if (s.totalRank <= 100) {
                             return <em className="score-total-rank ok">全榜 #{s.totalRank}</em>;
                         }
@@ -856,6 +878,10 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
     useEffect(() => { setScores(getScores(PPC_SCORE_KEY)); }, [syncStamp]);
 
     const del = week => {
+        if (!auth.isLoggedIn()) {
+            setRebuild({ state: 'error', msg: '未登录：记录只读，登录后才会写入云端' });
+            return;
+        }
         const next = removeScore('ppc', week);
         setScores(next);
         onChanged && onChanged();
@@ -897,12 +923,18 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
             ) : (
                 <div className="mine-empty">本周还没有幻痛记录，同步一次分数就会记下来</div>
             )}
-            <ScoreTable
-                rows={scores.slice(0, 20)}
-                columns={columns}
-                renderCell={s => (s.bosses || []).map((b, i) => <td key={i}>{formatNumber(b.score)}</td>)}
-                onDelete={setPendingWeek}
-            />
+            {auth.isLoggedIn() ? (
+                <ScoreTable
+                    rows={scores.slice(0, 20)}
+                    columns={columns}
+                    renderCell={s => (s.bosses || []).map((b, i) => <td key={i}>{formatNumber(b.score)}</td>)}
+                    onDelete={setPendingWeek}
+                />
+            ) : (
+                <div className="mine-empty mine-empty-lock">
+                    幻痛（囚笼）记录只存在云端，登录后查看（未登录时不记录、不同步）
+                </div>
+            )}
             <DeleteConfirmModal
                 pending={pendingWeek}
                 label={pending ? `第${pending.week}周` : ''}
@@ -1964,6 +1996,12 @@ export default function MinePage() {
     // 同时按段位拉取榜单，计算各区「同阵容同阶级」排名存入历史
     // 返回是否真正落库了本周记录（供 fetchScores 决定提示/节流，避免"周信息未就绪"时误报成功）
     const saveSyncedScores = async data => {
+        if (data && !auth.isLoggedIn()) {
+            // 未登录不落盘：战区/囚笼记录只存在云端，否则本地和云端会各有一份、越用越乱
+            setSyncData(null);
+            localStorage.removeItem(LAST_SYNC_KEY);
+            return false;
+        }
         if (!data) {
             setSyncData(null);
             localStorage.removeItem(LAST_SYNC_KEY);
