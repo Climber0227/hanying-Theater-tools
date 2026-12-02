@@ -326,7 +326,7 @@ function extractZoneTags(full) {
     return { mech, monster, subZones };
 }
 
-function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip }) {
+function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId }) {
     if (rows.length === 0) return null;
     const hasTeam = s => (s.zones || []).some(z => (z.team || []).length > 0);
     return (
@@ -353,7 +353,7 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                             {groupCol && (
                                 <td>
                                     {s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}
-                                    {s.roleId && String(s.roleId) !== String(roleId || '') && (
+                                    {s.roleId && currentRoleId && String(s.roleId) !== String(currentRoleId) && (
                                         <em className="score-src alien" title={`这条记录属于角色 ${s.roleId}，不是当前账号（旧版同步串号残留），可以删除`}>
                                             他号
                                         </em>
@@ -622,12 +622,17 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
     // 按 roleId 找出自己每周的分数/段位/阵容/名次；库里抓过但自己没进前100 → 标记「该周未上榜」
     const runRankSync = async () => {
         if (!roleId || rankSyncBusyRef.current) return;
+        // 没绑定库街区时 roleId 会退化成账号 id（手机号/用户名），拿去查库必然查不到
+        if (!/^\d{5,9}$/.test(String(roleId)) || /^1[3-9]\d{9}$/.test(String(roleId))) {
+            setRankSync({ state: 'error', msg: '先点右上角「同步分数」完成库街区同步，拿到角色 ID 才能核对排行榜' });
+            return;
+        }
         rankSyncBusyRef.current = true;
         setRankSync({ state: 'running', msg: '正在核对历史排行榜…' });
         try {
             const res = await syncHistoryRanks(roleId);
-            if (!res.checked) {
-                setRankSync({ state: 'error', msg: '榜单库里还没有可核对的周（抓取任务尚未跑过）' });
+            if (res.noRole) {
+                setRankSync({ state: 'error', msg: `榜单库里没有角色 ${roleId} 的记录（确认绑定的是这个角色）` });
                 return;
             }
             setScores(getScores(WZ_SCORE_KEY));
@@ -635,7 +640,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             const bits = [];
             if (res.added) bits.push(`新增 ${res.added} 周`);
             if (res.updated) bits.push(`更新 ${res.updated} 周`);
-            if (res.missing) bits.push(`${res.missing} 周未上榜`);
+            if (res.missing) bits.push(`${res.missing} 周未上榜（没进该段位前100）`);
             setRankSync({
                 state: 'done',
                 msg: `已核对 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，库里共 ${res.weeks} 周记录`
@@ -749,6 +754,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                     rows={scores.slice(0, 20)}
                     columns={columns}
                     groupCol
+                    currentRoleId={roleId}
                     tip="区排名 #同阵容名次/总人数 · 排名按该周所处段位（传奇/英雄…）计算，总分旁为该段位总榜排名，未进前100显示晋级差距"
                     renderCell={s => (s.missing
                         ? columns.map((c, i) => (
