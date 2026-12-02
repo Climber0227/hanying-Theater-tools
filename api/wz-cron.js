@@ -224,6 +224,23 @@ async function saveSnapshot(p) {
     }
 }
 
+async function who(req, res) {
+    const players = await loadPlayers();
+    return json(res, 200, {
+        status: 'success',
+        data: {
+            total: players.length,
+            players: players.map(p => ({
+                playerId: p.playerId,
+                uid: p.uid,
+                roleName: p.roleName,
+                serverId: p.serverId,
+                tokenLen: p.token.length
+            }))
+        }
+    });
+}
+
 async function sync(req, res, body) {
     const limit = Math.min(5, Math.max(1, Number(body.limit) || 3));
     const offset = Math.max(0, Number(body.offset) || 0);
@@ -293,6 +310,7 @@ module.exports = async function handler(req, res) {
             return json(res, 404, { status: 'error', message: 'unknown action' });
         }
         if (req.method === 'GET' && action === 'peek') return await peek(req, res, query);
+        if (req.method === 'GET' && action === 'who') return await who(req, res);
         return json(res, 405, { status: 'error', message: 'method not allowed' });
     } catch (e) {
         return json(res, 500, { status: 'error', error: 'internal', detail: String((e && e.message) || e).slice(0, 200) });
