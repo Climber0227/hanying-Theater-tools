@@ -114,6 +114,12 @@ export async function syncHistoryRanks(roleId) {
     const local = readScores('wz');
     const localByWeek = new Map(local.map(s => [String(s.week), s]));
 
+    // 库里一个有该玩家的周都没有：多半是 roleId 没对上（没绑定库街区时传的是账号 id），
+    // 这种情况不写「未上榜」占位，免得把整张表刷成未上榜
+    if (weeks.length === 0) {
+        return { checked: 0, added: 0, updated: 0, missing: 0, weeks: local.length, noRole: true };
+    }
+
     const next = [];
     let added = 0;
     let updated = 0;

@@ -349,7 +349,7 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                 </thead>
                 <tbody>
                     {rows.map(s => (
-                        <tr key={s.week}>
+                        <tr key={`${s.week}-${s.weekTo || ''}`}>
                             {groupCol && (
                                 <td>
                                     {s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}
@@ -370,7 +370,10 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                                     </em>
                                 </td>
                             )}
-                            <td className="score-week-cell">第{s.week}周<span className="score-week-range">{weekRangeLabel(s.timestamp)}</span></td>
+                            <td className="score-week-cell">
+                                第{s.weekTo && String(s.weekTo) !== String(s.week) ? `${s.weekTo}–${s.week}` : s.week}周
+                                <span className="score-week-range">{weekRangeLabel(s.timestamp)}</span>
+                            </td>
                             {renderCell(s)}
                             <td className="score-total">
                                 <span>{s.total == null ? '—' : formatNumber(s.total)}</span>
@@ -391,6 +394,25 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
             </div>
         </>
     );
+}
+
+// 连续未上榜的周合并成一行，否则上百个「未上榜」会把表刷满、真实记录被挤到后面
+function collapseRows(list, limit = 20) {
+    const out = [];
+    for (const s of list) {
+        if (s.missing) {
+            const last = out[out.length - 1];
+            if (last && last.missing) {
+                last.weekTo = s.week;   // 更早的周
+                last.count += 1;
+            } else {
+                out.push({ ...s, weekTo: s.week, count: 1 });
+            }
+        } else {
+            out.push(s);
+        }
+    }
+    return out.slice(0, limit);
 }
 
 // 历史记录阵容弹窗（展示记录中保存的角色 + 阶级）
@@ -751,7 +773,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             <MyTrendSection zones={zones} syncStamp={syncStamp} />
             <ChallengeSection zones={zones} syncStamp={syncStamp} />
                 <ScoreTable
-                    rows={scores.slice(0, 20)}
+                    rows={collapseRows(scores)}
                     columns={columns}
                     groupCol
                     currentRoleId={roleId}
@@ -760,7 +782,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                         ? columns.map((c, i) => (
                             <td key={i}>
                                 <div className="score-cell">
-                                    <span className="score-cell-empty">{i === 0 ? '该周未上榜' : '—'}</span>
+                                    <span className="score-cell-empty">{i === 0 ? (s.count > 1 ? `${s.count} 周未上榜（没进前100）` : '该周未上榜') : '—'}</span>
                                 </div>
                             </td>
                         ))
