@@ -133,16 +133,18 @@ export async function syncHistoryRanks(roleId) {
     }
 
     // 库里有该周（已抓过）但该玩家没上榜 → 记一笔「未上榜」，页面才知道这一周确实没进榜
+    // 但「本周用自己的分数同步过」的周不能被抹成占位：只要本地这条属于本账号（或没记 roleId），就保留真实分数
     let missing = 0;
     for (const cov of coverage) {
         const week = String(cov.week);
-        if (localByWeek.has(week)) continue;
+        const localRec = localByWeek.get(week);
+        if (localRec && (!localRec.roleId || String(localRec.roleId) === String(roleId))) continue;
         if (weeks.some(w => String(w.week) === week)) continue;
         next.push(toMissingRecord(cov.week, cov.finish ? Date.parse(cov.finish) : 0, roleId));
         missing++;
     }
 
-    const all = next.length ? writeScores('wz', next) : local;
+    const all = next.length ? writeScores('wz', next, { roleId }) : local;
     // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖的周数（页面上报「库里共 N 周」用这个）
     return { checked: weeks.length + missing, added, updated, missing, weeks: all.length, mirrorWeeks: coverage.length };
 }

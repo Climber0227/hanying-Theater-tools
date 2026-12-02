@@ -45,12 +45,25 @@ function zoneCount(rec) {
 
 // 同周两条记录的融合：区数更全的一条当骨架（官方历史三区 > 旧同步两区），
 // 缺的阵容/机制/副区从另一条借，名次与总分一律以骨架为准（不同来源的分数不可混算）。
-export function mergeRecord(a, b) {
+// ctx.roleId：当前账号的角色 id。同一周可能同时存在「本周库街区同步的真实分数」和
+// 「镜像库里没进前100 的未上榜占位」，规则是：真实记录永远压过占位，占位不能抹掉分数。
+const OFFICIAL_SOURCES = ['kuro-history', 'rank-db'];
+
+export function mergeRecord(a, b, ctx = {}) {
     if (!a) return b;
     if (!b) return a;
-    // 骨架选择：区数更全 > 官方历史 > 更晚时间
-    const officialA = a.source === 'kuro-history';
-    const officialB = b.source === 'kuro-history';
+    // 0) 换号保护：两条都有 roleId 且不同 → 保留属于当前账号的那条
+    const ownerA = a.roleId ? String(a.roleId) : '';
+    const ownerB = b.roleId ? String(b.roleId) : '';
+    if (ctx.roleId && ownerA && ownerB && ownerA !== ownerB) {
+        const mine = String(ctx.roleId);
+        if (ownerA === mine && ownerB !== mine) return a;
+        if (ownerB === mine && ownerA !== mine) return b;
+    }
+    // 骨架选择：真实记录 > 未上榜占位 > 区数更全 > 官方来源 > 更晚时间
+    if (!!a.missing !== !!b.missing) return a.missing ? b : a;
+    const officialA = OFFICIAL_SOURCES.includes(a.source);
+    const officialB = OFFICIAL_SOURCES.includes(b.source);
     let base;
     if (zoneCount(a) !== zoneCount(b)) base = zoneCount(b) > zoneCount(a) ? b : a;
     else if (officialA !== officialB) base = officialB ? b : a;
@@ -86,7 +99,7 @@ export function mergeRecord(a, b) {
 }
 
 // 清洗：丢掉没有 week / 结构坏掉的条目，week 统一成字符串，同周融合，按周降序
-export function normalizeScores(list) {
+export function normalizeScores(list, ctx = {}) {
     if (!Array.isArray(list)) return [];
     const seen = new Map();
     for (const rec of list) {
@@ -101,7 +114,7 @@ export function normalizeScores(list) {
             continue;
         }
         const pick = toTime(item.timestamp) > toTime(prev.timestamp) ? [prev, item] : [item, prev];
-        seen.set(week, mergeRecord(pick[0], pick[1]));
+        seen.set(week, mergeRecord(pick[0], pick[1], ctx));
     }
     const out = [];
     seen.forEach(v => out.push(v));
@@ -110,8 +123,8 @@ export function normalizeScores(list) {
 }
 
 // 按周合并：本地有的周一律保留，云端独有的周补进来，同周取更新的那条
-export function mergeScores(local, cloud) {
-    return normalizeScores([...(Array.isArray(local) ? local : []), ...(Array.isArray(cloud) ? cloud : [])]);
+export function mergeScores(local, cloud, ctx = {}) {
+    return normalizeScores([...(Array.isArray(local) ? local : []), ...(Array.isArray(cloud) ? cloud : [])], ctx);
 }
 
 // 周数是否变多（用于决定"本地更全、需要回传云端"）

@@ -1986,6 +1986,7 @@ export default function MinePage() {
             const { totalRank, totalDiff, diff } = res;
 
             // 写盘走「读-合并-写」：不会因为并发的补齐/重算 effect 抢快照而丢周
+            const myRoleId = selRole ? String(selRole.roleId) : '';
             writeScores('wz', [{
                 week: wzWeek,
                 diff,
@@ -1997,8 +1998,8 @@ export default function MinePage() {
                 totalRank: totalRank > 0 ? totalRank : 0,
                 totalDiff: totalDiff > 0 ? totalDiff : 0,
                 timestamp: Date.now(),
-                roleId: selRole ? String(selRole.roleId) : ''
-            }]);
+                roleId: myRoleId
+            }], { roleId: myRoleId });
             savedWz = true;
 
             // 本周按时采样（换周清理；挑战次数或分数变化都记点——挑战×分数图表的数据源）

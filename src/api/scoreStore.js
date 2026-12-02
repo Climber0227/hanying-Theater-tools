@@ -18,12 +18,13 @@ export function readScores(kind) {
 
 // 读-合并-写：任何一次写盘都不会再丢掉磁盘上已有的周（多个 effect 并发也不会互相覆盖）
 // merge:false 用于删除——删除必须真的从磁盘消失，不能再被合并回来
-export function writeScores(kind, next, { sync = true, merge = true } = {}) {
+export function writeScores(kind, next, { sync = true, merge = true, roleId = '' } = {}) {
     const conf = SCORE_KINDS[kind];
     if (!conf) return [];
+    const ctx = roleId ? { roleId } : {};
     const merged = merge
-        ? normalizeScores([...normalizeScores(next), ...readScores(kind)]).slice(0, MAX_KEEP)
-        : normalizeScores(next).slice(0, MAX_KEEP);
+        ? normalizeScores([...normalizeScores(next, ctx), ...readScores(kind)], ctx).slice(0, MAX_KEEP)
+        : normalizeScores(next, ctx).slice(0, MAX_KEEP);
     try {
         localStorage.setItem(conf.storageKey, JSON.stringify(merged));
     } catch { /* 配额满等极端情况：不崩即可 */ }
