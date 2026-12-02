@@ -343,7 +343,8 @@ const GRADE_CLASS = { 'SSS+': 'sssp', SSS: 'sss', SS: 'ss', S: 's', A: 'a', B: '
 function ZoneTeam({ team }) {
     const list = Array.isArray(team) ? team.slice(0, 3) : [];
     if (list.length === 0) return null;
-    const names = list.map(c => c.characterName || c.name || '').filter(Boolean).join(' / ');
+    const names = list.map(c => c.frameName || c.characterName || c.name || '').filter(Boolean).join(' / ');
+    const fullNames = list.map(c => `${c.characterName || c.name || ''}${c.frameName ? '·' + c.frameName : ''}`).filter(Boolean).join(' / ');
     return (
         <span className="score-cell-team">
             <span className="sct-avatars">
@@ -373,7 +374,7 @@ function ZoneTeam({ team }) {
                     );
                 })}
             </span>
-            {names && <span className="sct-names" title={names}>{names}</span>}
+            {names && <span className="sct-names" title={fullNames || names}>{names}</span>}
         </span>
     );
 }
