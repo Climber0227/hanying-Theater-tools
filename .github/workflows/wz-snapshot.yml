@@ -13,6 +13,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 默认分支是 main（旧版原生），脚本都在 refactor-react 上：
+          # 固定检出该分支，schedule / 手动触发都不会跑到不存在的脚本
+          ref: refactor-react
 
       - uses: actions/setup-python@v5
         with:
