@@ -2594,6 +2594,42 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
+/* 历史记录里的阵容头像条 */
+.score-cell-team {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 5px;
+}
+.sct-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: rgba(21, 26, 38, .06);
+    box-shadow: 0 0 0 1px rgba(21, 26, 38, .08);
+    flex: 0 0 auto;
+}
+.sct-chip {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+    color: #fff;
+    background: #8a9099;
+    flex: 0 0 auto;
+}
+.sct-chip.sct-b { background: #7f8794; }
+.sct-chip.sct-a { background: #4f9ad6; }
+.sct-chip.sct-s { background: #a86fd0; }
+.sct-chip.sct-ss { background: #d99b28; }
+.sct-chip.sct-sss { background: #d9694a; }
+.sct-chip.sct-sssp { background: #c0392b; }
 .score-week-cell {
     white-space: nowrap;
 }

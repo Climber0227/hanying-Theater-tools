@@ -18,6 +18,7 @@ import { getTeamKey, getQualityInfo, formatScoreCompact, getMondayStart } from '
 import { computeRankingGroups } from '../utils/modalData.js';
 import { loadWarzone } from '../api/client.js';
 import { DIFFICULTY_OPTIONS, getDifficultyLabel } from '../api/config.js';
+import { CHAR_ICONS } from '../data/charIcons.js';
 import Modal from './Modals/Modal.jsx';
 import { CurveChart } from './Modals/CurveModal.jsx';
 import ChallengeSection from './ChallengeSection.jsx';
@@ -333,6 +334,44 @@ function extractZoneTags(full) {
         .map(b => b.name)
         .filter(n => n && n !== (full && full.name));
     return { mech, monster, subZones };
+}
+
+const GRADE_CLASS = { 'SSS+': 'sssp', SSS: 'sss', SS: 'ss', S: 's', A: 'a', B: 'b' };
+
+// 历史记录里的阵容头像条：优先用记录自带的 icon（库街区同步），
+// 其次用 id 查 charIcons 索引（huaxu 榜单重建的记录没有 icon 字段）。
+function ZoneTeam({ team }) {
+    const list = Array.isArray(team) ? team.slice(0, 3) : [];
+    if (list.length === 0) return null;
+    return (
+        <span className="score-cell-team">
+            {list.map((c, i) => {
+                const icon = c.icon || CHAR_ICONS[String(c.id)] || '';
+                const name = c.name || c.characterName || '';
+                const frame = c.frameName ? `·${c.frameName}` : '';
+                const label = `${name}${frame} ${c.grade || ''}`.trim();
+                if (icon) {
+                    const src = String(icon).startsWith('http') ? icon : getImageUrl(icon);
+                    return (
+                        <img
+                            key={i}
+                            className="sct-avatar"
+                            src={src}
+                            alt={label}
+                            title={label}
+                            loading="lazy"
+                            onError={e => { e.currentTarget.style.display = 'none'; }}
+                        />
+                    );
+                }
+                return (
+                    <i key={i} className={`sct-chip sct-${GRADE_CLASS[c.grade] || 'x'}`} title={label}>
+                        {name.slice(0, 1) || '?'}
+                    </i>
+                );
+            })}
+        </span>
+    );
 }
 
 function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId, action }) {
@@ -704,19 +743,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         }
     };
 
-    // 登录后自动同步榜单库：拿到游戏 uid 直接跑，30 分钟内重复打开不重复请求
-    useEffect(() => {
-        if (!auth.isLoggedIn() || !roleId) return;
-        const rid = String(roleId);
-        if (!/^d{5,9}$/.test(rid) || /^1[3-9]d{9}$/.test(rid)) return;
-        let lastAt = 0;
-        try { lastAt = Number(localStorage.getItem(RANK_SYNC_AT_KEY)) || 0; } catch { /* 忽略 */ }
-        if (Date.now() - lastAt < 30 * 60 * 1000) return;
-        try { localStorage.setItem(RANK_SYNC_AT_KEY, String(Date.now())); } catch { /* 忽略 */ }
-        runRankSync();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [roleId, syncStamp]);
-
     // 「补全历史」：拿 uid 去我们自己的榜单库查 488–上周 的名次/分数/总分/阵容，
     // 与站点自己保存的每周记录合并（库里未上榜的周用自己记录兜底，两边都没有才是未上榜）。
     // 全程只读我们的库 + 本地/云端记录，不请求 huaxu 源站。
@@ -831,6 +857,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                     {(z.mech || z.monster) && <em className="score-cell-mech" title={z.monster || ''}>{z.mech || z.monster}</em>}
                                 </span>
                                 <span className="score-cell-val">{formatNumber(z.score)}</span>
+                                <ZoneTeam team={z.team} />
                                 {z.teamRank
                                     ? <em className="score-cell-rank">#{z.teamRank.rank}/{z.teamRank.total}</em>
                                     : (s.source === 'huaxu-history' || s.source === 'kuro-history'
