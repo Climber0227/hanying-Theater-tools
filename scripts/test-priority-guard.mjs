@@ -53,6 +53,7 @@ await page.addInitScript(arg => {
     localStorage.setItem('huaxu_auth_player_id', '13800138000');
     localStorage.setItem('huaxu_auth_player_name', '测试账号');
     localStorage.setItem('my_wz_last_sync', JSON.stringify({ roleId, serverId: '1000', at: Date.now() }));
+    localStorage.setItem('huaxu_role_id', String(roleId));
     localStorage.setItem('my_wz_scores', JSON.stringify([
         // 本周：库街区同步进来的真实分数（没进前100），带本号 roleId
         {
@@ -74,8 +75,8 @@ await page.addInitScript(arg => {
 await page.goto(URL, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.msh-rebuild', { timeout: 20000 });
 
-await page.locator('.msh-rebuild', { hasText: '同步历史排行榜' }).first().click();
-await page.waitForTimeout(4000);
+// 按钮已改为登录后自动核对：等自动同步跑完（本地无 my_wz_rank_sync_at，必触发一次）
+await page.waitForTimeout(7000);
 
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('my_wz_scores') || '[]'));
 const pick = w => stored.find(s => String(s.week) === String(w));

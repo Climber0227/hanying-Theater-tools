@@ -82,7 +82,7 @@ export function buildWzRecords(history, playerId) {
             totalRank: rank.rank > 0 ? rank.rank : 0,
             totalDiff: 0,
             timestamp: Date.parse(wz.end) || Date.parse(wz.start) || 0,
-            source: 'kuro-history',
+            source: 'huaxu-history',
             roleId: String(playerId)
         });
     }

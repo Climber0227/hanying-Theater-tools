@@ -47,7 +47,9 @@ function zoneCount(rec) {
 // 缺的阵容/机制/副区从另一条借，名次与总分一律以骨架为准（不同来源的分数不可混算）。
 // ctx.roleId：当前账号的角色 id。同一周可能同时存在「本周库街区同步的真实分数」和
 // 「镜像库里没进前100 的未上榜占位」，规则是：真实记录永远压过占位，占位不能抹掉分数。
-const OFFICIAL_SOURCES = ['kuro-history', 'rank-db'];
+// huaxu-history：api.huaxu.app 的个人历史接口（/servers/cn/players/{uid}/warzone，官方结算值）
+// kuro-history：旧标记，保留兼容
+const OFFICIAL_SOURCES = ['huaxu-history', 'kuro-history', 'rank-db'];
 
 export function mergeRecord(a, b, ctx = {}) {
     if (!a) return b;

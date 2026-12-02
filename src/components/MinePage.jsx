@@ -368,14 +368,14 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                                         </em>
                                     )}
                                     <em
-                                        className={`score-src ${s.source === 'kuro-history' ? 'official' : s.source === 'rank-db' ? 'rank' : 'legacy'}`}
-                                        title={s.source === 'kuro-history'
-                                            ? '来源：官方历史接口（分数、区数、阵容以游戏内最终结算为准）'
+                                        className={`score-src ${s.source === 'huaxu-history' || s.source === 'kuro-history' ? 'official' : s.source === 'rank-db' ? 'rank' : 'legacy'}`}
+                                        title={s.source === 'huaxu-history' || s.source === 'kuro-history'
+                                            ? '来源：huaxu 个人历史接口 /servers/cn/players/{uid}/warzone（官方结算值：分数、区数、阵容）'
                                             : s.source === 'rank-db'
                                                 ? '来源：榜单镜像库（当周该段位 top100 结算数据）'
                                                 : '来源：库街区同步或旧本地记录，若与官方历史冲突会以官方数据为准'}
                                     >
-                                        {s.source === 'kuro-history' ? '官方' : s.source === 'rank-db' ? '榜单' : '同步'}
+                                        {s.source === 'huaxu-history' || s.source === 'kuro-history' ? '官方' : s.source === 'rank-db' ? '榜单' : '同步'}
                                     </em>
                                 </td>
                             )}
@@ -831,7 +831,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                 <span className="score-cell-val">{formatNumber(z.score)}</span>
                                 {z.teamRank
                                     ? <em className="score-cell-rank">#{z.teamRank.rank}/{z.teamRank.total}</em>
-                                    : (s.source === 'kuro-history'
+                                    : (s.source === 'huaxu-history' || s.source === 'kuro-history'
                                         ? (
                                             <button
                                                 className="score-cell-rank off"
