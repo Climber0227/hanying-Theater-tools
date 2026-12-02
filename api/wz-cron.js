@@ -224,7 +224,15 @@ async function peek(req, res, query) {
                 roleName: p.roleName,
                 serverId: p.serverId,
                 total: zones.reduce((a, z) => a + z.score, 0),
-                zones: zones.map(z => ({ name: z.name, score: z.score, team: z.team.map(t => t.name) }))
+                zones: zones.map(z => ({ name: z.name, score: z.score, team: z.team.map(t => t.name) })),
+                // 排查用：areaInfo 是否存在、有几个 stage、挑战次数、总分
+                probe: {
+                    hasAreaInfo: !!(area && area.areaInfo),
+                    stages: ((area || {}).areaInfo || {}).stageFightInfoList ? ((area || {}).areaInfo.stageFightInfoList || []).length : null,
+                    totalPoint: ((area || {}).areaInfo || {}).totalPoint,
+                    totalChallengeTimes: ((area || {}).areaInfo || {}).totalChallengeTimes,
+                    keys: Object.keys(area || {}).slice(0, 12)
+                }
             }
         });
     } catch (e) {
