@@ -3,10 +3,12 @@ import { fetchJson } from '../api/client.js';
 import { apiUrl, getImageUrl } from '../api/config.js';
 import { getFollows, saveFollows } from '../api/storage.js';
 import { auth } from '../api/auth.js';
+import { readScores, writeScores, removeScore, syncScores } from '../api/scoreStore.js';
+import { rebuildWzHistory } from '../api/historyRebuild.js';
 import {
     getKuroToken, clearKuroToken,
     getKuroPhone, setKuroPhone, clearKuroPhone,
-    sendSmsCode, kuroLogin, showGeetestCaptcha,
+    sendSmsCode, kuroLogin, showGeetestCaptcha, preloadGeetest,
     getKuroRoleList, getAreaData, getPrisonerCageData, getRoleIndexData, refreshKuroData, getAccountData
 } from '../api/kurobbs.js';
 import { formatNumber } from '../utils/format.js';
@@ -27,6 +29,8 @@ const GRADE_TO_RANK = { 'B': 1, 'A': 2, 'S': 3, 'SS': 4, 'SSS': 5, 'SSS+': 6 };
 const TODAY_SAMPLES_KEY = 'my_wz_today_samples';
 // 最近一次同步的本周数据（刷新后先显示本地，再异步更新）
 const LAST_SYNC_KEY = 'my_wz_last_sync';
+// 最近一次「按官方历史补全」的时间（12 小时内不重复自动补）
+const REBUILD_AT_KEY = 'my_wz_rebuild_at';
 
 // 段位（组名 + 区间）→ 难度 ID（如 英雄小队 + 80-120 → 15）
 // 库街区 groupName 带"小队"后缀（如 "英雄小队"），groupLevel 带空格（如 "80 - 120"），
@@ -94,6 +98,9 @@ const KURO_AUTO_SYNC_KEY = 'kurobbs_auto_sync_time';
 const KURO_AUTO_SYNC_INTERVAL = 10 * 1000; // 进入页面主动同步，10s 防抖（防快速连点）
 
 function getScores(key) {
+    // 分数类走 scoreStore：带形状校验 + 按周去重，避免脏数据把整个列表带崩
+    if (key === WZ_SCORE_KEY) return readScores('wz');
+    if (key === PPC_SCORE_KEY) return readScores('ppc');
     try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; }
 }
 
@@ -135,6 +142,8 @@ function LoginModal({ onClose, onLoggedIn, userLoggedIn, kuroBound }) {
     // 倒计时定时器：弹窗关闭/组件卸载时清理，避免泄漏与卸载后 setState
     const countdownTimerRef = useRef(null);
     useEffect(() => () => { if (countdownTimerRef.current) { clearInterval(countdownTimerRef.current); countdownTimerRef.current = null; } }, []);
+    // 弹窗一打开就预热极验脚本：等用户输完手机号再点发送时，滑块基本是秒出
+    useEffect(() => { preloadGeetest(); }, []);
     // 手机号登录
     const [phone, setPhone] = useState('');
     const [code, setCode] = useState('');
@@ -427,23 +436,31 @@ function MyTrendSection({ zones, syncStamp }) {
 }
 
 // 战区历史记录（本周分数由「本周分数」卡片展示）
-function WzScoreSection({ zones, syncStamp, onChanged }) {
+function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
     const [scores, setScores] = useState(getScores(WZ_SCORE_KEY));
     const [pendingWeek, setPendingWeek] = useState(null);
     const [teamRecord, setTeamRecord] = useState(null);
+    const [rebuild, setRebuild] = useState({ state: 'idle', msg: '' });
+    const rebuildBusyRef = useRef(false);
+    const recalcOneRef = useRef(null);
     const recalcDoneRef = useRef({}); // 已完成排名重算的周（防重复请求）
+    const backfillDoneRef = useRef({}); // 已尝试过机制标签补齐的周（补不出来也不能无限重试）
 
     useEffect(() => { setScores(getScores(WZ_SCORE_KEY)); }, [syncStamp]);
 
     // 旧记录机制标签补齐：历史数据保存时无 mech/weather 字段，按记录周请求 API 补标签并写回
     useEffect(() => {
         // 旧记录补齐：monster 或 subZones 字段缺失都触发（subZones 为空数组属正常，仅字段缺失需补）
-        const needsBackfill = scores.filter(s => (s.zones || []).some(z => z.subZones === undefined || !z.monster));
+        const needsBackfill = scores.filter(s =>
+            !backfillDoneRef.current[String(s.week)] &&
+            (s.zones || []).some(z => z.subZones === undefined || !z.monster)
+        );
         if (needsBackfill.length === 0) return;
         let cancelled = false;
         (async () => {
             const patches = [];
             for (const s of needsBackfill) {
+                backfillDoneRef.current[String(s.week)] = true; // 先标记再请求，避免 setScores 回灌后重复触发
                 try {
                     const diff = matchDifficulty(s.groupName, s.groupLevel);
                     const wz = await loadWarzone(diff, s.week);
@@ -461,12 +478,8 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
                 if (cancelled) return;
             }
             if (cancelled || patches.length === 0) return;
-            const all = getScores(WZ_SCORE_KEY).map(s => {
-                const p = patches.find(x => String(x.week) === String(s.week));
-                return p || s;
-            });
-            localStorage.setItem(WZ_SCORE_KEY, JSON.stringify(all));
-            if (auth.isLoggedIn()) auth.syncToCloud('wz_scores', all);
+            // 写盘用「读-合并-写」，不和另一个排名修正 effect 抢同一份快照
+            const all = writeScores('wz', patches);
             setScores(all);
         })();
         return () => { cancelled = true; };
@@ -500,12 +513,7 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
                 } catch { /* 历史周数据不可得则保持原样 */ }
             }
             if (cancelled || patches.length === 0) return;
-            const all = getScores(WZ_SCORE_KEY).map(s => {
-                const p = patches.find(x => String(x.week) === String(s.week));
-                return p || s;
-            });
-            localStorage.setItem(WZ_SCORE_KEY, JSON.stringify(all));
-            if (auth.isLoggedIn()) auth.syncToCloud('wz_scores', all);
+            const all = writeScores('wz', patches);
             setScores(all);
         })();
         return () => { cancelled = true; };
@@ -513,18 +521,109 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
     }, [scores]);
 
     const del = week => {
-        const next = getScores(WZ_SCORE_KEY).filter(s => s.week !== week);
-        localStorage.setItem(WZ_SCORE_KEY, JSON.stringify(next));
-        if (auth.isLoggedIn()) auth.syncToCloud('wz_scores', next);
+        const next = removeScore('wz', week);
         setScores(next);
         onChanged && onChanged();
     };
+
+    // 单周按需重算同阵容排名（官方历史接口不带排行榜，点「—」时才去拉那一周的榜单）
+    const recalcOneWeek = async week => {
+        if (recalcOneRef.current) return;
+        const rec = getScores(WZ_SCORE_KEY).find(s => String(s.week) === String(week));
+        if (!rec) return;
+        recalcOneRef.current = String(week);
+        setRebuild(prev => (prev.state === 'running' ? prev : { state: 'running', msg: `正在重算第 ${week} 周的排名…` }));
+        try {
+            const zoneScores = (rec.zones || []).map(z => ({ name: z.name, score: z.score || 0, team: z.team || [], times: z.times || 0 }));
+            const r = await computeWzRanks(zoneScores, rec.total || 0, rec.groupName, rec.groupLevel, rec.week);
+            const all = writeScores('wz', [{
+                ...rec,
+                zones: r.zoneScores,
+                totalRank: r.totalRank > 0 ? r.totalRank : rec.totalRank || 0,
+                totalDiff: r.totalDiff > 0 ? r.totalDiff : 0
+            }]);
+            setScores(all);
+            setRebuild({ state: 'idle', msg: '' });
+        } catch {
+            setRebuild({ state: 'error', msg: '该周榜单拉取失败，稍后再试' });
+        } finally {
+            recalcOneRef.current = null;
+        }
+    };
+
+    // 用官方历史接口重建历史（云端被覆盖 / 换设备 / 新账号都能补齐）
+    const runRebuild = async auto => {
+        if (!roleId || rebuildBusyRef.current) return;
+        rebuildBusyRef.current = true;
+        setRebuild({ state: 'running', msg: auto ? '正在按官方历史补全…' : '正在拉取官方历史，约 10 秒…' });
+        try {
+            const res = await rebuildWzHistory(roleId);
+            try { localStorage.setItem(REBUILD_AT_KEY, String(Date.now())); } catch { /* 忽略 */ }
+            if (res.added || res.filled) {
+                setScores(getScores(WZ_SCORE_KEY));
+                setRebuild({
+                    state: 'done',
+                    msg: `已补齐：新增 ${res.added} 周，补全 ${res.filled} 周阵容，共 ${res.total} 周`
+                });
+                onChanged && onChanged();
+                // 官方历史接口不带排行榜，最近 3 周的同阵容排名单独重算（其余周打开时显示「—」）
+                const targets = getScores(WZ_SCORE_KEY)
+                    .filter(s => (s.zones || []).some(z => (z.team || []).length > 0 && !z.teamRank))
+                    .slice(0, 3);
+                const patches = [];
+                for (const s of targets) {
+                    try {
+                        const zoneScores = (s.zones || []).map(z => ({ name: z.name, score: z.score || 0, team: z.team || [], times: z.times || 0 }));
+                        const r = await computeWzRanks(zoneScores, s.total || 0, s.groupName, s.groupLevel, s.week);
+                        patches.push({
+                            ...s,
+                            zones: r.zoneScores,
+                            totalRank: r.totalRank > 0 ? r.totalRank : s.totalRank || 0,
+                            totalDiff: r.totalDiff > 0 ? r.totalDiff : 0
+                        });
+                        recalcDoneRef.current[String(s.week)] = true;
+                    } catch { /* 单周失败不影响整体 */ }
+                }
+                if (patches.length > 0) setScores(writeScores('wz', patches));
+            } else {
+                setRebuild({ state: 'idle', msg: '' });
+            }
+        } catch (e) {
+            const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+            setRebuild({ state: 'error', msg: timeout ? '官方历史接口超时，稍后再试' : '补全失败，稍后再试' });
+        } finally {
+            rebuildBusyRef.current = false;
+        }
+    };
+
+    // 自动补全：本地不足 40 周（官方保留约 100 周）时静默跑一次，24 小时内不重复
+    useEffect(() => {
+        if (!roleId) return;
+        let lastAt = 0;
+        try { lastAt = Number(localStorage.getItem(REBUILD_AT_KEY)) || 0; } catch { /* 忽略 */ }
+        if (Date.now() - lastAt < 24 * 3600 * 1000) return;
+        if (getScores(WZ_SCORE_KEY).length >= 40) return;
+        runRebuild(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roleId, syncStamp]);
 
     if (zones.length === 0) return (
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的战区</h3>
+                {roleId && (
+                    <div className="msh-right">
+                        <button
+                            className="msh-rebuild"
+                            onClick={() => runRebuild(false)}
+                            disabled={rebuild.state === 'running'}
+                        >
+                            {rebuild.state === 'running' ? '补全中…' : '补全历史'}
+                        </button>
+                    </div>
+                )}
             </div>
+            {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
             <div className="mine-skeleton">
                 <span className="skeleton" />
                 <span className="skeleton" />
@@ -536,23 +635,36 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
     const latest = scores[0];
     // 表头用通用列名（每周区名/机制不同，区名在行内单元格自描述，避免错位）
     const columns = latest ? latest.zones.map((z, i) => `区${i + 1}`) : zones.map((z, i) => `区${i + 1}`);
-    const pending = scores.find(s => s.week === pendingWeek);
+    const pending = scores.find(s => String(s.week) === String(pendingWeek));
 
     return (
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的战区</h3>
-                {latest && (
-                    <span className="msh-stat">
-                        第 {latest.week} 周 <b>{formatNumber(latest.total)}</b>
-                        {latest.totalRank > 0
-                            ? (latest.totalRank <= 100
-                                ? <em className="msh-rank ok">全榜 #{latest.totalRank}</em>
-                                : <em className="msh-rank">差 {formatNumber(latest.totalDiff)} 进前 100</em>)
-                            : <em className="msh-rank">未上榜</em>}
-                    </span>
-                )}
+                <div className="msh-right">
+                    {latest && (
+                        <span className="msh-stat">
+                            第 {latest.week} 周 <b>{formatNumber(latest.total)}</b>
+                            {latest.totalRank > 0
+                                ? (latest.totalRank <= 100
+                                    ? <em className="msh-rank ok">全榜 #{latest.totalRank}</em>
+                                    : <em className="msh-rank">差 {formatNumber(latest.totalDiff)} 进前 100</em>)
+                                : <em className="msh-rank">未上榜</em>}
+                        </span>
+                    )}
+                    {roleId && (
+                        <button
+                            className="msh-rebuild"
+                            onClick={() => runRebuild(false)}
+                            disabled={rebuild.state === 'running'}
+                            title="按官方历史接口补全：换设备、云端被覆盖或新账号都能恢复每周分数与阵容"
+                        >
+                            {rebuild.state === 'running' ? '补全中…' : '补全历史'}
+                        </button>
+                    )}
+                </div>
             </div>
+            {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
             {scores.length === 0 ? (
                 <div className="mine-empty">同步一次分数后，这里会显示本周曲线与每周历史</div>
             ) : (
@@ -560,7 +672,7 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
             <MyTrendSection zones={zones} syncStamp={syncStamp} />
             <ChallengeSection zones={zones} syncStamp={syncStamp} />
                 <ScoreTable
-                    rows={scores}
+                    rows={scores.slice(0, 20)}
                     columns={columns}
                     groupCol
                     tip="区排名 #同阵容名次/总人数 · 排名按该周所处段位（传奇/英雄…）计算，总分旁为该段位总榜排名，未进前100显示晋级差距"
@@ -579,7 +691,18 @@ function WzScoreSection({ zones, syncStamp, onChanged }) {
                                 <span className="score-cell-val">{formatNumber(z.score)}</span>
                                 {z.teamRank
                                     ? <em className="score-cell-rank">#{z.teamRank.rank}/{z.teamRank.total}</em>
-                                    : <em className="score-cell-rank off">未上榜</em>}
+                                    : (s.source === 'kuro-history'
+                                        ? (
+                                            <button
+                                                className="score-cell-rank off"
+                                                title="由官方历史重建，点一下按该周榜单计算同阵容排名"
+                                                onClick={() => recalcOneWeek(s.week)}
+                                                disabled={rebuild.state === 'running'}
+                                            >
+                                                {recalcOneRef.current === String(s.week) ? '…' : '—'}
+                                            </button>
+                                        )
+                                        : <em className="score-cell-rank off">未上榜</em>)}
                             </div>
                         </td>
                     ))}
@@ -620,9 +743,7 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
     useEffect(() => { setScores(getScores(PPC_SCORE_KEY)); }, [syncStamp]);
 
     const del = week => {
-        const next = getScores(PPC_SCORE_KEY).filter(s => s.week !== week);
-        localStorage.setItem(PPC_SCORE_KEY, JSON.stringify(next));
-        if (auth.isLoggedIn()) auth.syncToCloud('ppc_scores', next);
+        const next = removeScore('ppc', week);
         setScores(next);
         onChanged && onChanged();
     };
@@ -640,9 +761,9 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
     );
 
     const weekScore = scores.find(s => String(s.week) === String(currentWeek));
-    const maxBosses = scores.length ? Math.max(...scores.map(s => s.bosses.length)) : bosses.length;
+    const maxBosses = scores.length ? Math.max(...scores.map(s => (Array.isArray(s.bosses) ? s.bosses.length : 0))) : bosses.length;
     const columns = Array.from({ length: maxBosses }, (_, i) => `Boss${i + 1}`);
-    const pending = scores.find(s => s.week === pendingWeek);
+    const pending = scores.find(s => String(s.week) === String(pendingWeek));
 
     return (
         <div className="mine-section">
@@ -664,9 +785,9 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
                 <div className="mine-empty">本周还没有幻痛记录，同步一次分数就会记下来</div>
             )}
             <ScoreTable
-                rows={scores}
+                rows={scores.slice(0, 20)}
                 columns={columns}
-                renderCell={s => s.bosses.map((b, i) => <td key={i}>{formatNumber(b.score)}</td>)}
+                renderCell={s => (s.bosses || []).map((b, i) => <td key={i}>{formatNumber(b.score)}</td>)}
                 onDelete={setPendingWeek}
             />
             <DeleteConfirmModal
@@ -1080,6 +1201,7 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
                             maxLength="11"
                             placeholder="库街区手机号"
                             value={phone}
+                            onFocus={preloadGeetest}
                             onChange={e => setPhone(e.target.value.replace(/\D/g, ''))}
                         />
                     </div>
@@ -1625,6 +1747,7 @@ function ForgotPasswordModal({ show, onClose }) {
     // 倒计时定时器：弹窗关闭/组件卸载时清理
     const countdownTimerRef = useRef(null);
     useEffect(() => () => { if (countdownTimerRef.current) { clearInterval(countdownTimerRef.current); countdownTimerRef.current = null; } }, []);
+    useEffect(() => { if (show) preloadGeetest(); }, [show]);
 
     if (!show) return null;
     const step = phoneMasked ? 1 : 0;
@@ -1749,9 +1872,8 @@ export default function MinePage() {
             zoneScores = res.zoneScores;
             const { totalRank, totalDiff, diff } = res;
 
-            let all = getScores(WZ_SCORE_KEY);
-            all = all.filter(s => String(s.week) !== String(wzWeek));
-            all.unshift({
+            // 写盘走「读-合并-写」：不会因为并发的补齐/重算 effect 抢快照而丢周
+            writeScores('wz', [{
                 week: wzWeek,
                 diff,
                 groupName: groupName || '',
@@ -1762,9 +1884,7 @@ export default function MinePage() {
                 totalRank: totalRank > 0 ? totalRank : 0,
                 totalDiff: totalDiff > 0 ? totalDiff : 0,
                 timestamp: Date.now()
-            });
-            localStorage.setItem(WZ_SCORE_KEY, JSON.stringify(all.slice(0, 20)));
-            if (auth.isLoggedIn()) auth.syncToCloud('wz_scores', all.slice(0, 20));
+            }]);
             savedWz = true;
 
             // 本周按时采样（换周清理；挑战次数或分数变化都记点——挑战×分数图表的数据源）
@@ -1789,11 +1909,7 @@ export default function MinePage() {
         if (bosses && ppcWeek && Object.keys(bosses).length) {
             const bossScores = Object.entries(bosses).map(([name, score]) => ({ name, score }));
             const total = bossScores.reduce((a, b) => a + b.score, 0);
-            let all = getScores(PPC_SCORE_KEY);
-            all = all.filter(s => String(s.week) !== String(ppcWeek));
-            all.unshift({ week: ppcWeek, bosses: bossScores, total, timestamp: Date.now() });
-            localStorage.setItem(PPC_SCORE_KEY, JSON.stringify(all.slice(0, 20)));
-            if (auth.isLoggedIn()) auth.syncToCloud('ppc_scores', all.slice(0, 20));
+            writeScores('ppc', [{ week: ppcWeek, bosses: bossScores, total, timestamp: Date.now() }]);
             savedPpc = true;
         }
         setWeekSaved(true);
@@ -1928,8 +2044,13 @@ export default function MinePage() {
             />
 
             <div id="mine-scores">
-                <WzScoreSection zones={wzZones} syncStamp={syncStamp} onChanged={() => setWeekSaved(getScores(WZ_SCORE_KEY).some(s => String(s.week) === String(wzWeek)))} />
-                <PpcScoreSection bosses={ppcBosses} currentWeek={ppcWeek} syncStamp={syncStamp} onChanged={() => setWeekSaved(getScores(WZ_SCORE_KEY).some(s => String(s.week) === String(wzWeek)))} />
+                <WzScoreSection
+                    zones={wzZones}
+                    syncStamp={syncStamp}
+                    roleId={(syncData && syncData.roleId) || (user && user.id) || null}
+                    onChanged={() => setWeekSaved(getScores(WZ_SCORE_KEY).some(s => String(s.week) === String(wzWeek)))}
+                />
+                <PpcScoreSection bosses={ppcBosses} currentWeek={ppcWeek} syncStamp={syncStamp} />
             </div>
 
             <div className="mine-section mine-follows">

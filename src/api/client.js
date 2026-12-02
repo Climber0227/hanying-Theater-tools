@@ -356,3 +356,21 @@ export async function loadPpc(week, level) {
     }
     return result.data;
 }
+
+// 玩家的全部战区历史（官方最多留约 100 周）：换设备/被云端覆盖后重建「我的」历史的数据源。
+// 单次 300KB 上下、冷请求可能 10s 级，所以单独给 30s 超时，且只重试一次。
+export async function loadPlayerWarzoneHistory(playerId, { signal, force = false } = {}) {
+    const path = `/servers/cn/players/${playerId}/warzone`;
+    const url = apiUrl(path);
+    const result = await fetchJson(url, {
+        signal,
+        force,
+        networkUrl: force ? apiUrlNoCache(path) : url,
+        timeout: 30000,
+        retries: 1
+    });
+    if (!result || result.status !== 'success' || !result.data) {
+        throw new Error('数据格式异常，请刷新重试');
+    }
+    return result.data;
+}

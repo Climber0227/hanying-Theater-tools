@@ -72,44 +72,128 @@ export function kuroErrorText(result) {
 }
 
 // ===== 极验滑块 =====
-// 加载 gt4.js（多源兜底），返回 Promise<initGeetest4>
+const GEETEST_CAPTCHA_ID = 'ec4aa4174277d822d73f2442a165a2cd';
+const GEETEST_SRCS = [
+    'https://static.geetest.com/v4/gt4.js',
+    'https://static.geevisit.com/v4/gt4.js'
+];
+const GEETEST_SCRIPT_TIMEOUT = 8000; // gt4.js 本身加载超时
+const GEETEST_TOTAL_TIMEOUT = 12000; // 从点击到出框的总超时：挑战配置拉不到时 SDK 根本不回调
+
+const NET_HINT = '请关闭广告拦截插件，或切换网络后重试';
+const MSG_LOAD_FAIL = `验证组件加载失败，${NET_HINT}`;
+const MSG_TIMEOUT = `滑块加载超时，${NET_HINT}`;
+const MSG_INIT_FAIL = '验证组件初始化失败，请刷新页面后重试';
+
+let gtLoader = null; // 脚本加载 Promise：成功复用、失败清空可重试
+let gtActive = null; // 当前已打开的验证框：防重复 init，并让重复点击复用同一次验证
+
+// 加载 gt4.js（多源兜底 + 超时），返回 Promise<initGeetest4>
 function loadGeetest() {
-    return new Promise((resolve, reject) => {
-        if (window.initGeetest4) return resolve(window.initGeetest4);
-        const srcs = [
-            'https://static.geetest.com/v4/gt4.js',
-            'https://static.geevisit.com/v4/gt4.js'
-        ];
-        let i = 0;
+    if (typeof window === 'undefined') return Promise.reject(new Error(MSG_LOAD_FAIL));
+    if (window.initGeetest4) return Promise.resolve(window.initGeetest4);
+    if (gtLoader) return gtLoader;
+
+    gtLoader = new Promise((resolve, reject) => {
+        let index = 0;
+        let settled = false;
+        const done = (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (err) {
+                gtLoader = null; // 允许下次重试
+                reject(err);
+                return;
+            }
+            resolve(window.initGeetest4);
+        };
+        // 脚本请求挂在半路（被拦截/网络黑洞）时 onload/onerror 都不触发，必须有超时
+        const timer = setTimeout(() => done(new Error(MSG_TIMEOUT)), GEETEST_SCRIPT_TIMEOUT);
         const tryLoad = () => {
-            if (i >= srcs.length) return reject(new Error('验证组件加载失败'));
-            const s = document.createElement('script');
-            s.src = srcs[i++];
-            s.onload = () => (window.initGeetest4 ? resolve(window.initGeetest4) : tryLoad());
-            s.onerror = tryLoad;
-            document.head.appendChild(s);
+            if (settled) return;
+            if (index >= GEETEST_SRCS.length) return done(new Error(MSG_LOAD_FAIL));
+            const script = document.createElement('script');
+            script.src = GEETEST_SRCS[index++];
+            script.async = true;
+            script.onload = () => {
+                if (settled) return;
+                if (window.initGeetest4) done();
+                else tryLoad(); // 文件回来了但没挂上 SDK，换下一个源
+            };
+            script.onerror = () => {
+                script.remove(); // 别把坏标签留在页面里
+                tryLoad();
+            };
+            document.head.appendChild(script);
         };
         tryLoad();
     });
+    return gtLoader;
+}
+
+// 弹窗打开时预热脚本，把「首点等 1-3 秒」挪到用户输手机号的时间里
+export function preloadGeetest() {
+    loadGeetest().catch(() => { /* 预热失败不打扰用户，点击时还会再试 */ });
 }
 
 // 弹出极验滑块，返回 geeTestData 字符串（需提交给发码接口）
 export function showGeetestCaptcha() {
-    return new Promise((resolve, reject) => {
-        loadGeetest().then(init => {
-            const captchaId = 'ec4aa4174277d822d73f2442a165a2cd';
-            init({ captchaId, product: 'bind' }, captcha => {
-                captcha.onSuccess(() => {
-                    const result = captcha.getValidate();
-                    if (!result) return reject(new Error('请完成验证'));
-                    result.captcha_id = captchaId;
-                    resolve(JSON.stringify(result));
-                });
-                captcha.onError(() => reject(new Error('验证服务出错，请重试')));
-                captcha.showBox();
+    if (gtActive) return gtActive; // 已经开着就直接复用，避免叠出第二个框
+
+    const promise = loadGeetest().then(init => new Promise((resolve, reject) => {
+        let settled = false;
+        let captcha = null;
+        let timer = null;
+
+        const finish = (ok, value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            gtActive = null;
+            if (ok) {
+                resolve(value);
+                return;
+            }
+            // 失败/超时必须收掉验证框：它的全屏透明遮罩会吞掉页面所有点击
+            try { if (captcha && typeof captcha.destroy === 'function') captcha.destroy(); } catch { /* 忽略 */ }
+            reject(value);
+        };
+
+        timer = setTimeout(() => finish(false, new Error(MSG_TIMEOUT)), GEETEST_TOTAL_TIMEOUT);
+
+        const safe = (fn) => { try { fn(); } catch { /* 老版本 SDK 可能没有该事件 */ } };
+
+        try {
+            const instance = init({ captchaId: GEETEST_CAPTCHA_ID, product: 'bind' }, (c) => {
+                // 回调一到就说明挑战配置已拉取、框即将出来：超时只兜「出不来」这一段，
+                // 之后用户慢慢拖滑块不能被 12 秒打断
+                clearTimeout(timer);
+                captcha = c;
+                safe(() => c.onSuccess(() => {
+                    const result = c.getValidate();
+                    if (!result) return finish(false, new Error('未获取到验证结果，请重试'));
+                    result.captcha_id = GEETEST_CAPTCHA_ID;
+                    finish(true, JSON.stringify(result));
+                }));
+                safe(() => c.onError(() => finish(false, new Error('验证服务出错，请稍后重试'))));
+                safe(() => c.onClose(() => finish(false, new Error('已取消验证'))));
+                try {
+                    c.showBox();
+                } catch {
+                    finish(false, new Error(MSG_INIT_FAIL));
+                }
             });
-        }).catch(reject);
-    });
+            // init 同步返回 false 表示初始化失败（多数是域名/网络被拦）
+            if (instance === false) finish(false, new Error(MSG_INIT_FAIL));
+        } catch {
+            finish(false, new Error(MSG_INIT_FAIL));
+        }
+    }));
+
+    gtActive = promise;
+    promise.catch(() => { /* 由调用方展示错误，这里只防未处理拒绝告警 */ });
+    return promise;
 }
 
 // ===== 发码 / 登录 =====

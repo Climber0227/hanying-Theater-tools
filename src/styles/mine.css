@@ -116,6 +116,42 @@
     color: var(--text-3);
     white-space: nowrap;
 }
+.msh-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.msh-rebuild {
+    flex-shrink: 0;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-3);
+    font-size: var(--fs-11);
+    cursor: pointer;
+}
+.msh-rebuild:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--border-strong, var(--border));
+}
+.msh-rebuild:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+.msh-rebuild-msg {
+    margin: -6px 0 10px;
+    font-size: var(--fs-11);
+    color: var(--text-3);
+}
+.msh-rebuild-msg.done {
+    color: var(--ok, #107c41);
+}
+.msh-rebuild-msg.error {
+    color: var(--danger, #c02626);
+}
 .msh-stat b {
     font-size: var(--fs-15);
     font-weight: 600;

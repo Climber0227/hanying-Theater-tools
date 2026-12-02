@@ -1,5 +1,10 @@
 // 用户认证模块（迁移自 js/auth.js）
+import { mergeScores } from '../utils/scores.js';
+
 const AUTH_TOKEN_KEY = 'huaxu_auth_token';
+// 本地分数归属哪个账号：换号登录时不能把上一个人的历史带进新账号
+const SCORES_OWNER_KEY = 'huaxu_scores_owner';
+const SCORE_LOCAL_KEYS = ['my_wz_scores', 'my_ppc_scores', 'my_wz_today_samples', 'my_wz_last_sync'];
 const AUTH_PLAYER_ID_KEY = 'huaxu_auth_player_id';
 const AUTH_PLAYER_NAME_KEY = 'huaxu_auth_player_name';
 
@@ -51,7 +56,13 @@ export const auth = {
                     } else if (resp.ok) {
                         const result = await resp.json().catch(() => null);
                         if (result && result.status === 'success' && result.data) {
+                            this._adoptScores();
                             this._applyCloudData(result.data);
+                            // 本地历史比云端多（云端是很久以前的旧快照）→ 回传补齐，避免下次登录又被裁掉
+                            if (this._scoresNeedPush) {
+                                this._scoresNeedPush = false;
+                                this._pushToCloud();
+                            }
                         }
                     }
                 } catch { /* 网络错误保留会话 */ }
@@ -72,6 +83,8 @@ export const auth = {
         const result = await resp.json();
         if (!resp.ok) throw new Error(result.error || '登录失败');
         this._saveSession(result.data);
+        // 换账号先隔离上一个人的本地分数，再拉云端（顺序不能反）
+        this._adoptScores();
         await this._pullFromCloud();
         await this._pushToCloud();
         return result.data;
@@ -89,6 +102,7 @@ export const auth = {
         const result = await resp.json();
         if (!resp.ok) throw new Error(result.error || '注册失败');
         this._saveSession(result.data);
+        this._adoptScores();
         await this._pushToCloud();
         return result.data;
     },
@@ -110,6 +124,7 @@ export const auth = {
         if (!resp.ok) throw new Error(result.error || '登录失败');
         const data = result.data || {};
         this._saveSession(data);
+        this._adoptScores();
         // 同一次验证码已经建立库街区绑定，本地直接落上，页面无需再走一遍绑定流程
         if (data.kuroToken) {
             localStorage.setItem(STORAGE_KEYS.kuro_token, data.kuroToken);
@@ -193,6 +208,20 @@ export const auth = {
         localStorage.removeItem(AUTH_PLAYER_NAME_KEY);
     },
 
+    // 账号切换时隔离本地分数：上一个人的历史不能带进新账号
+    // 注意只在「登录成功后」判断，登出/401 不清数据（避免误删本机唯一的副本）
+    _adoptScores() {
+        const me = this.playerId || '';
+        if (!me) return;
+        const owner = localStorage.getItem(SCORES_OWNER_KEY);
+        if (owner && owner !== me) {
+            SCORE_LOCAL_KEYS.forEach(k => {
+                try { localStorage.removeItem(k); } catch { /* 忽略 */ }
+            });
+        }
+        localStorage.setItem(SCORES_OWNER_KEY, me);
+    },
+
     async _pullFromCloud() {
         if (!this.token || !USER_DATA_API) return;
         try {
@@ -211,6 +240,17 @@ export const auth = {
         Object.entries(STORAGE_KEYS).forEach(([cloudKey, storageKey]) => {
             if (data[cloudKey] == null) return;
             const v = data[cloudKey];
+            // 分数类：按周合并，绝不整体覆盖
+            // 事故背景：云端停留在很久以前只有几周的旧快照，登录后把本地 20 周覆盖成 3 周
+            if (cloudKey === 'wz_scores' || cloudKey === 'ppc_scores') {
+                let local = [];
+                try { local = JSON.parse(localStorage.getItem(storageKey)) || []; } catch { local = []; }
+                const merged = mergeScores(local, v);
+                localStorage.setItem(storageKey, JSON.stringify(merged));
+                // 本地比云端更全 → 标记回传，别让云端继续停留在旧快照
+                if (merged.length > (Array.isArray(v) ? v.length : 0)) this._scoresNeedPush = true;
+                return;
+            }
             localStorage.setItem(storageKey, STRING_KEYS.has(cloudKey) ? v : JSON.stringify(v));
             // 云端拉到的库街区绑定归属当前登录账号
             if (cloudKey === 'kuro_token' && this.playerId) {
@@ -245,14 +285,15 @@ export const auth = {
         await Promise.all(jobs);
     },
 
-    async syncToCloud(key, data) {
+    async syncToCloud(key, data, { allowShrink = false } = {}) {
         if (!this.token || !USER_DATA_API) return false;
         try {
             const resp = await fetch(USER_DATA_API, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${this.token}`
+                    'Authorization': `Bearer ${this.token}`,
+                    ...(allowShrink ? { 'x-huaxu-shrink': '1' } : {})
                 },
                 body: JSON.stringify({ key, data })
             });
