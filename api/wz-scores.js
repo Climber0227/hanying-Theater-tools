@@ -191,6 +191,25 @@ async function targets(req, res, query) {
     });
 }
 
+// POST /api/wz-scores?action=purge
+//   header: x-wz-token 或 x-cron-secret
+//   body: { uid, week }  删除某个快照（运维/测试用，不暴露给前端）
+async function purge(req, res, body) {
+    const provided = String(req.headers['x-wz-token'] || '') === INGEST_TOKEN
+        || (!!CRON_SECRET && String(req.headers['x-cron-secret'] || '') === CRON_SECRET);
+    if (!provided) return json(res, 401, { status: 'error', message: 'unauthorized' });
+    const uid = String(body.uid || '').trim();
+    if (!/^\d{4,12}$/.test(uid)) return json(res, 400, { status: 'error', message: 'uid 不合法' });
+    let q = supabase.from('wz_player_weeks').delete().eq('uid', uid);
+    if (body.week != null) q = q.eq('week', Number(body.week));
+    const { error } = await q;
+    if (error) {
+        if (isTableMissing(error)) return json(res, 503, { status: 'error', error: 'table_missing', detail: 'wz_player_weeks' });
+        return json(res, 500, { status: 'error', error: 'delete_failed', detail: error.code || '' });
+    }
+    return json(res, 200, { status: 'success', data: { uid, week: body.week != null ? Number(body.week) : null } });
+}
+
 module.exports = async function handler(req, res) {
     try {
         const query = req.query || {};
@@ -198,6 +217,7 @@ module.exports = async function handler(req, res) {
         if (req.method === 'POST') {
             const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
             if (action === 'ingest') return await ingest(req, res, body);
+            if (action === 'purge') return await purge(req, res, body);
             return json(res, 404, { status: 'error', message: 'unknown action' });
         }
         if (req.method === 'GET') {

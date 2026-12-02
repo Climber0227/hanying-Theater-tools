@@ -59,6 +59,8 @@ await page.addInitScript(() => {
     localStorage.setItem('huaxu_auth_token', 'test-token');
     localStorage.setItem('huaxu_auth_player_id', '13800138000');
     localStorage.setItem('huaxu_auth_player_name', '测试账号');
+    // 同账号 owner：否则 _adoptScores() 会把 role_* 当成「上一个号」清掉（换号隔离）
+    localStorage.setItem('huaxu_scores_owner', '13800138000');
 });
 await page.goto(URL, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(7000);
