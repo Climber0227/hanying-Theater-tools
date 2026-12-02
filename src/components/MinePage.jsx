@@ -349,7 +349,19 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                 <tbody>
                     {rows.map(s => (
                         <tr key={s.week}>
-                            {groupCol && <td>{s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}</td>}
+                            {groupCol && (
+                                <td>
+                                    {s.groupName || '-'}{s.groupLevel ? `(${s.groupLevel})` : ''}
+                                    <em
+                                        className={`score-src ${s.source === 'kuro-history' ? 'official' : 'legacy'}`}
+                                        title={s.source === 'kuro-history'
+                                            ? '来源：官方历史接口（分数、区数、阵容以游戏内最终结算为准）'
+                                            : '来源：库街区同步或旧本地记录，若与官方历史冲突会以官方数据为准'}
+                                    >
+                                        {s.source === 'kuro-history' ? '官方' : '同步'}
+                                    </em>
+                                </td>
+                            )}
                             <td className="score-week-cell">第{s.week}周<span className="score-week-range">{weekRangeLabel(s.timestamp)}</span></td>
                             {renderCell(s)}
                             <td className="score-total">

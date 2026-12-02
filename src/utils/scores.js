@@ -32,7 +32,58 @@ export function richness(rec) {
     return n;
 }
 
-// 清洗：丢掉没有 week / 结构坏掉的条目，week 统一成字符串，按周降序
+// 区的身份：官方历史按 id 给，库街区同步按 name 给，两边都可能缺
+function zoneKey(z) {
+    if (!z || typeof z !== 'object') return '';
+    if (z.id != null && z.id !== '') return `id:${z.id}`;
+    return `name:${String(z.name || '').trim()}`;
+}
+
+function zoneCount(rec) {
+    return Array.isArray(rec && rec.zones) ? rec.zones.length : 0;
+}
+
+// 同周两条记录的融合：区数更全的一条当骨架（官方历史三区 > 旧同步两区），
+// 缺的阵容/机制/副区从另一条借，名次与总分一律以骨架为准（不同来源的分数不可混算）。
+export function mergeRecord(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    // 骨架选择：区数更全 > 官方历史 > 更晚时间
+    const officialA = a.source === 'kuro-history';
+    const officialB = b.source === 'kuro-history';
+    let base;
+    if (zoneCount(a) !== zoneCount(b)) base = zoneCount(b) > zoneCount(a) ? b : a;
+    else if (officialA !== officialB) base = officialB ? b : a;
+    else base = toTime(b.timestamp) >= toTime(a.timestamp) ? b : a;
+    const other = base === a ? b : a;
+    const out = { ...other, ...base };
+
+    // 时间戳同时被用来显示「第N周 起止日期」，只能跟骨架走，不能取两者较晚的那个
+    out.timestamp = base.timestamp || other.timestamp;
+    out.source = base.source || other.source;
+    for (const field of ['diff', 'groupName', 'groupLevel', 'total', 'totalRank', 'totalDiff', 'challengeTimes', 'zones', 'bosses']) {
+        if (out[field] == null || out[field] === '') out[field] = other[field];
+    }
+
+    if (zoneCount(base) > 0 && zoneCount(other) > 0) {
+        const otherZones = new Map(other.zones.map(z => [zoneKey(z), z]));
+        out.zones = base.zones.map(z => {
+            const peer = otherZones.get(zoneKey(z));
+            if (!peer) return z;
+            const merged = { ...peer, ...z };
+            // 阵容/机制/副区：骨架没有时才借用；名次不能借（不同来源的分数不同，名次会错位）
+            if (!z.teamRank) delete merged.teamRank;
+            if (!Array.isArray(z.team) || z.team.length === 0) merged.team = peer.team;
+            if (!z.subZones || z.subZones.length === 0) merged.subZones = peer.subZones;
+            if (!z.monster) merged.monster = peer.monster;
+            if (!z.mech) merged.mech = peer.mech;
+            return merged;
+        });
+    }
+    return out;
+}
+
+// 清洗：丢掉没有 week / 结构坏掉的条目，week 统一成字符串，同周融合，按周降序
 export function normalizeScores(list) {
     if (!Array.isArray(list)) return [];
     const seen = new Map();
@@ -47,9 +98,8 @@ export function normalizeScores(list) {
             seen.set(week, item);
             continue;
         }
-        const a = toTime(prev.timestamp);
-        const b = toTime(item.timestamp);
-        seen.set(week, b > a ? item : a > b ? prev : (richness(item) > richness(prev) ? item : prev));
+        const pick = toTime(item.timestamp) > toTime(prev.timestamp) ? [prev, item] : [item, prev];
+        seen.set(week, mergeRecord(pick[0], pick[1]));
     }
     const out = [];
     seen.forEach(v => out.push(v));
