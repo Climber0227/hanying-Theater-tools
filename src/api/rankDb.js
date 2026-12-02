@@ -7,7 +7,7 @@
 import { DIFFICULTY_OPTIONS } from './config.js';
 import { readScores, writeScores } from './scoreStore.js';
 import { loadWeekSnapshots } from './snapshot.js';
-import { mergeRecord, toWeek } from '../utils/scores.js';
+import { toWeek } from '../utils/scores.js';
 
 const API = '/api/wz-ranks';
 const RANK_TO_GRADE = { 1: 'B', 2: 'A', 3: 'S', 4: 'SS', 5: 'SSS', 6: 'SSS+' };
@@ -158,27 +158,92 @@ export async function syncHistoryRanks(roleId) {
     //   · 库里没有（该段位前 100 没他）但站点自己存了分数 → 用站点记录兜底，标 dbMiss 表示「库未上榜」
     //   · 两边都没有 → 未上榜占位
     //   · 最新周（库里还没抓）以及未来周 → 原样保留站点记录
+    // 段内分数只增不减（每周从周一累到周日结算），所以「同周同区取大者」是安全的：
+    //   · 镜像库（huaxu 结算后的榜）= 该周终值
+    //   · 服务端快照（库街区每日 18:30）= 可能更早的中途值，也可能比镜像库更贴近真实（榜外看不到）
+    // 取大者之后：镜像库没有名次的周，名次仍然是空；快照没有的区，保留镜像库的阵容/机制。
+    function overlayZones(base, donor) {
+        if (!donor || !(donor.zones || []).length) return base;
+        const donorByName = new Map((donor.zones || []).map(z => [String(z.name || ''), z]));
+        let changed = false;
+        const zones = (base.zones || []).map(z => {
+            const other = donorByName.get(String(z.name || ''));
+            if (!other) return z;
+            donorByName.delete(String(z.name || ''));
+            if ((other.score || 0) > (z.score || 0)) {
+                changed = true;
+                return { ...z, score: other.score, scoreSource: 'snapshot' };
+            }
+            return z;
+        });
+        // 只在 donor 里出现的区（例如快照三区、镜像库两区）补进来，别把区弄丢
+        donorByName.forEach(o => {
+            changed = true;
+            zones.push({
+                id: o.id,
+                name: o.name || '',
+                mech: o.mech || '',
+                monster: o.monster || '',
+                score: o.score || 0,
+                team: o.team || [],
+                subZones: o.subZones || [],
+                times: o.times || 0,
+                teamRank: 0,
+                teamTotal: 0,
+                scoreSource: 'snapshot'
+            });
+        });
+        if (!changed) return base;
+        const sum = zones.reduce((a, z) => a + (z.score || 0), 0);
+        return { ...base, zones, total: Math.max(base.total || 0, sum) };
+    }
+
     const dbByWeek = new Map(weeks.map(w => [String(w.week), w]));
     const covByWeek = new Map(coverage.map(c => [String(c.week), c]));
     const owned = rec => rec && (!rec.roleId || String(rec.roleId) === String(roleId));
+
+    // 服务端每日快照：先取回来，覆盖到的周也参与比对（取大者），未覆盖的周（本周）直接当数据源
+    let snapByWeek = new Map();
+    try {
+        const snapshots = await loadWeekSnapshots(roleId, 488, 700);
+        snapByWeek = new Map((snapshots || []).map(s => [String(s.week), s]));
+    } catch { /* 快照表未建/不可用时静默跳过 */ }
 
     const next = [];
     let added = 0;
     let updated = 0;
     let missing = 0;
     let fallback = 0;
+    let snapshotWeeks = 0;
 
     for (const cov of coverage) {
         const week = String(cov.week);
         const finish = cov.finish ? Date.parse(cov.finish) : 0;
         const entry = dbByWeek.get(week);
         const localRec = localByWeek.get(week);
+        const snap = snapByWeek.get(week);
 
         if (entry) {
-            const rec = toRecord(entry, finish || (localRec && localRec.timestamp) || 0, roleId);
+            let rec = toRecord(entry, finish || (localRec && localRec.timestamp) || 0, roleId);
+            if (snap) {
+                const merged = overlayZones(rec, fromSnapshot(snap, roleId));
+                if (merged !== rec) { rec = merged; snapshotWeeks++; }
+            }
             next.push(rec);
             if (localRec) updated++; else added++;
             dbByWeek.delete(week);
+            continue;
+        }
+        // 镜像库没有这个号（该段位前 100 没他）→ 快照说了算，快照也没有再用站点自己的记录
+        if (snap) {
+            let rec = fromSnapshot(snap, roleId);
+            if (owned(localRec)) rec = overlayZones(rec, localRec);
+            rec.dbMiss = true;
+            rec.totalRank = 0;
+            rec.totalDiff = 0;
+            next.push(rec);
+            snapshotWeeks++;
+            fallback++;
             continue;
         }
         if (owned(localRec) && (localRec.total || 0) > 0) {
@@ -204,25 +269,14 @@ export async function syncHistoryRanks(roleId) {
         next.push(rec);
     }
 
-    // 最新周兜底：镜像库只到「上周」，本周（以及镜像库还没抓到的周）用服务端每日快照
-    // —— 快照来自库街区接口，是这一周的官方值；结算后服务端标 locked，优先级压过一切实时记录
-    let snapshotWeeks = 0;
-    try {
-        const snapshots = await loadWeekSnapshots(roleId, 594, 700);
-        if (snapshots.length) {
-            const byWeek = new Map(next.map(r => [String(r.week), r]));
-            snapshots.forEach(snap => {
-                const week = String(snap.week);
-                if (covByWeek.has(week)) return; // 镜像库有该周就不要快照（榜单库才是结算值）
-                const rec = fromSnapshot(snap, roleId);
-                const exist = byWeek.get(week);
-                byWeek.set(week, exist ? mergeRecord(exist, rec, { roleId }) : rec);
-                snapshotWeeks++;
-            });
-            next.length = 0;
-            byWeek.forEach(r => next.push(r));
-        }
-    } catch { /* 快照表未建/不可用时静默跳过，不影响榜单库核对 */ }
+    // 镜像库完全没覆盖的周（本周 599 及将来新周）：用快照补上
+    snapByWeek.forEach((snap, week) => {
+        if (covByWeek.has(week)) return;
+        const rec = fromSnapshot(snap, roleId);
+        const localRec = localByWeek.get(week);
+        next.push(owned(localRec) ? overlayZones(rec, localRec) : rec);
+        snapshotWeeks++;
+    });
 
     const all = next.length ? writeScores('wz', next, { roleId }) : local;
     // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖周数；real = 真正有分数的周数
