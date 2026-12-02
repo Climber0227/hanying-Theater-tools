@@ -11,6 +11,7 @@ const getArg = (k, d) => {
     return i >= 0 && args[i + 1] ? args[i + 1] : d;
 };
 const weeks = getArg('--weeks', '598,588,578,568,558,548,538,528,518,508,498,488').split(',').map(Number);
+const players = getArg('--players', '').split(',').filter(Boolean);
 const concurrency = Number(getArg('--concurrency', '6'));
 
 const map = new Map();
@@ -55,6 +56,21 @@ async function fetchWeek(week, diff) {
 const tasks = [];
 for (const week of weeks) for (let d = 1; d <= 16; d++) tasks.push([week, d]);
 console.log(`开始抓取 ${tasks.length} 个组合…`);
+
+// 顺带抓玩家个人历史：覆盖某些只在榜外/低段位出现过的机体
+for (const pid of players) {
+    try {
+        const res = await fetch(`${API}/servers/cn/players/${pid}/warzone`, {
+            signal: AbortSignal.timeout(45000),
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' },
+        });
+        const json = await res.json();
+        walk(json?.data?.rankings || []);
+        console.log(`  玩家 ${pid} 历史已扫，累计 ${map.size} 个角色`);
+    } catch (e) {
+        console.warn(`  [player ${pid}] ${e.message}`);
+    }
+}
 
 let done = 0;
 async function worker() {

@@ -2598,8 +2598,27 @@
 .score-cell-team {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 6px;
     margin-top: 5px;
+    flex-wrap: wrap;
+}
+.sct-avatars {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+}
+.sct-names {
+    font-size: 11px;
+    line-height: 1.2;
+    color: #6b7280;
+    max-width: 116px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+    .sct-names { display: none; }
 }
 .sct-avatar {
     width: 22px;

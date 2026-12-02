@@ -343,33 +343,37 @@ const GRADE_CLASS = { 'SSS+': 'sssp', SSS: 'sss', SS: 'ss', S: 's', A: 'a', B: '
 function ZoneTeam({ team }) {
     const list = Array.isArray(team) ? team.slice(0, 3) : [];
     if (list.length === 0) return null;
+    const names = list.map(c => c.characterName || c.name || '').filter(Boolean).join(' / ');
     return (
         <span className="score-cell-team">
-            {list.map((c, i) => {
-                const icon = c.icon || CHAR_ICONS[String(c.id)] || '';
-                const name = c.name || c.characterName || '';
-                const frame = c.frameName ? `·${c.frameName}` : '';
-                const label = `${name}${frame} ${c.grade || ''}`.trim();
-                if (icon) {
-                    const src = String(icon).startsWith('http') ? icon : getImageUrl(icon);
+            <span className="sct-avatars">
+                {list.map((c, i) => {
+                    const icon = c.icon || CHAR_ICONS[String(c.id)] || '';
+                    const name = c.name || c.characterName || '';
+                    const frame = c.frameName ? `·${c.frameName}` : '';
+                    const label = `${name}${frame} ${c.grade || ''}`.trim();
+                    if (icon) {
+                        const src = String(icon).startsWith('http') ? icon : getImageUrl(icon);
+                        return (
+                            <img
+                                key={i}
+                                className="sct-avatar"
+                                src={src}
+                                alt={label}
+                                title={label}
+                                loading="lazy"
+                                onError={e => { e.currentTarget.style.display = 'none'; }}
+                            />
+                        );
+                    }
                     return (
-                        <img
-                            key={i}
-                            className="sct-avatar"
-                            src={src}
-                            alt={label}
-                            title={label}
-                            loading="lazy"
-                            onError={e => { e.currentTarget.style.display = 'none'; }}
-                        />
+                        <i key={i} className={`sct-chip sct-${GRADE_CLASS[c.grade] || 'x'}`} title={label}>
+                            {name.slice(0, 1) || '?'}
+                        </i>
                     );
-                }
-                return (
-                    <i key={i} className={`sct-chip sct-${GRADE_CLASS[c.grade] || 'x'}`} title={label}>
-                        {name.slice(0, 1) || '?'}
-                    </i>
-                );
-            })}
+                })}
+            </span>
+            {names && <span className="sct-names" title={names}>{names}</span>}
         </span>
     );
 }

@@ -22,7 +22,7 @@ const cloudStore = {
             {
                 id: 2, name: '火焰轮回', mech: '困兽犹斗', monster: '单怪', score: 4357427,
                 teamRank: { rank: 1, total: 1 },
-                team: [{ id: 1011003, name: '丽芙', frameName: '流光', grade: 'B' }]
+                team: [{ id: 1011003, name: '丽芙', frameName: '流光', grade: 'B' }, { id: 99999999, name: '测试', frameName: '未知', grade: 'SSS' }]
             }
         ],
         total: 10016422, totalRank: 48, timestamp: Date.parse('2025-12-21T10:00:00Z'), roleId: ROLE_ID
