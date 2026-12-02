@@ -3,7 +3,7 @@ import { fetchJson } from '../api/client.js';
 import { apiUrl, getImageUrl } from '../api/config.js';
 import { getFollows, saveFollows } from '../api/storage.js';
 import { auth } from '../api/auth.js';
-import { readScores, writeScores, removeScore, syncScores } from '../api/scoreStore.js';
+import { readScores, writeScores, removeScore, syncScores, syncState, flushPendingScores } from '../api/scoreStore.js';
 import { rebuildWzHistory } from '../api/historyRebuild.js';
 import { syncHistoryRanks } from '../api/rankDb.js';
 import {
@@ -26,6 +26,13 @@ import { useCountUp } from '../utils/countUp.js';
 
 // 阶级字符串 → 榜单 rank 数字（1=B 2=A 3=S 4=SS 5=SSS 6=SSS+）
 const GRADE_TO_RANK = { 'B': 1, 'A': 2, 'S': 3, 'SS': 4, 'SSS': 5, 'SSS+': 6 };
+
+// 记录到底存在哪儿：云端已同步 / 待上传 / 仅本地只读
+function StoreChip({ state }) {
+    if (state === 'cloud') return <em className="score-store cloud" title="记录已保存在云端账号下，换设备登录即可看到">云端已同步</em>;
+    if (state === 'pending') return <em className="score-store pending" title="这条改动还没传上云端，联网后会自动补传">待上传</em>;
+    return <em className="score-store local" title="未登录时记录只读，登录后才会写入云端">仅本地</em>;
+}
 // 本周按时采样（多次同步的时间序列）
 const TODAY_SAMPLES_KEY = 'my_wz_today_samples';
 // 最近一次同步的本周数据（刷新后先显示本地，再异步更新）
@@ -706,6 +713,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的战区</h3>
+                <StoreChip state={syncState('wz')} />
                 {roleId && (
                     <div className="msh-right">
                         <button
@@ -745,6 +753,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的战区</h3>
+                <StoreChip state={syncState('wz')} />
                 <div className="msh-right">
                     {latest && (
                         <span className="msh-stat">
@@ -891,6 +900,7 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的幻痛</h3>
+                <StoreChip state={syncState('ppc')} />
             </div>
             <div className="mine-skeleton">
                 <span className="skeleton" />
@@ -908,6 +918,7 @@ function PpcScoreSection({ bosses, currentWeek, onChanged, syncStamp }) {
         <div className="mine-section">
             <div className="mine-section-header">
                 <h3>我的幻痛</h3>
+                <StoreChip state={syncState('ppc')} />
                 <span className="msh-stat">
                     {weekScore ? <>本周 <b>{formatNumber(weekScore.total)}</b></> : '本周暂无'}
                 </span>
@@ -2077,6 +2088,8 @@ export default function MinePage() {
         auth.init().then(() => {
             setUser(auth.isLoggedIn() ? { id: auth.playerId, name: auth.playerName } : null);
             setAuthReady(true);
+            // init 里会把云端记录拉回本地；拉完把离线期间攒下的写盘补传，再重读
+            flushPendingScores().catch(() => {}).finally(() => setSyncStamp(v => v + 1));
         });
     }, []);
 
@@ -2236,6 +2249,7 @@ export default function MinePage() {
                         setGuideMsg(data && data.adopted ? '已恢复你原有的账号，历史分数与关注都还在' : '');
                         setUser(auth.isLoggedIn() ? { id: auth.playerId, name: auth.playerName } : null);
                         setAuthTick(t => t + 1); // 触发库街区恢复绑定/自动同步
+                        flushPendingScores().catch(() => {}).finally(() => setSyncStamp(v => v + 1));
                         setKuroBound(!!getKuroToken());
                     }}
                 />

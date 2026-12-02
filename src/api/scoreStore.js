@@ -1,8 +1,44 @@
-// 历史分数的本地/云端统一存取层（依赖 auth 上报，纯函数在 utils/scores.js）
+// 历史分数的存取层：云端是唯一事实来源，本地只做缓存与离线兜底。
+// - 登录后：写盘 = 立刻 PUT 云端；PUT 失败进待上传队列，下次打开/登录时自动补传
+// - 未登录：只读缓存（不写新记录）——UI 层已经拦住写入，这里再兜一层
+// - 读：登录时以云端为准（auth.init 拉取后 setSyncStamp 重读）；未登录读缓存
 import { auth } from './auth.js';
 import { SCORE_KINDS, MAX_KEEP, normalizeScores, toWeek } from '../utils/scores.js';
 
 export { SCORE_KINDS } from '../utils/scores.js';
+
+const PENDING_KEY = 'huaxu_scores_pending';
+
+function readPending() {
+    try {
+        const raw = localStorage.getItem(PENDING_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.filter(k => SCORE_KINDS[k]) : [];
+    } catch {
+        return [];
+    }
+}
+
+function writePending(kinds) {
+    try {
+        const uniq = Array.from(new Set(kinds)).filter(k => SCORE_KINDS[k]);
+        if (uniq.length) localStorage.setItem(PENDING_KEY, JSON.stringify(uniq));
+        else localStorage.removeItem(PENDING_KEY);
+    } catch { /* ignore */ }
+}
+
+function markPending(kind, on) {
+    const set = new Set(readPending());
+    if (on) set.add(kind);
+    else set.delete(kind);
+    writePending([...set]);
+}
+
+// 'cloud' 已入云端 / 'pending' 待上传 / 'local' 未登录只读缓存
+export function syncState(kind) {
+    if (typeof auth.isLoggedIn === 'function' && !auth.isLoggedIn()) return 'local';
+    return readPending().includes(kind) ? 'pending' : 'cloud';
+}
 
 export function readScores(kind) {
     const conf = SCORE_KINDS[kind];
@@ -48,7 +84,11 @@ const inflight = new Map();
 const queued = new Map();
 export function syncScores(kind, list, { allowShrink = false } = {}) {
     const conf = SCORE_KINDS[kind];
-    if (!conf || typeof auth.isLoggedIn !== 'function' || !auth.isLoggedIn()) return Promise.resolve(false);
+    if (!conf) return Promise.resolve(false);
+    if (typeof auth.isLoggedIn !== 'function' || !auth.isLoggedIn()) {
+        markPending(kind, true);
+        return Promise.resolve(false);
+    }
     const prevJob = queued.get(kind);
     queued.set(kind, { list, allowShrink: allowShrink || !!prevJob });
     if (inflight.has(kind)) return inflight.get(kind);
@@ -64,6 +104,7 @@ export function syncScores(kind, list, { allowShrink = false } = {}) {
             } catch {
                 lastResult = false;
             }
+            markPending(kind, !lastResult);
         }
         inflight.delete(kind);
         return lastResult;
@@ -72,4 +113,13 @@ export function syncScores(kind, list, { allowShrink = false } = {}) {
     const task = drain();
     inflight.set(kind, task);
     return task;
+}
+
+// 登录后/启动时把离线期间攒下的写盘补传上去
+export function flushPendingScores() {
+    const kinds = readPending();
+    if (!kinds.length) return Promise.resolve(true);
+    if (typeof auth.isLoggedIn !== 'function' || !auth.isLoggedIn()) return Promise.resolve(false);
+    return Promise.all(kinds.map(k => syncScores(k, readScores(k), { allowShrink: true })))
+        .then(rs => rs.every(Boolean));
 }

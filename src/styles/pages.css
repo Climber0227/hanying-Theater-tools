@@ -2781,3 +2781,18 @@
     margin-left: 8px;
     white-space: nowrap;
 }
+
+/* 记录归属提示：云端已同步 / 待上传 / 仅本地 */
+.score-store {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 500;
+    vertical-align: middle;
+}
+.score-store.cloud { color: #2f9e6d; background: rgba(47, 158, 109, 0.12); }
+.score-store.pending { color: #b07a12; background: rgba(176, 122, 18, 0.12); }
+.score-store.local { color: #6b7280; background: rgba(107, 114, 128, 0.12); }
