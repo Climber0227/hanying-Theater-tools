@@ -1237,7 +1237,9 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
         getKuroRoleList(token).then(list => {
             if (cancelled) return;
             setRoles(list);
-            const first = list[0] || null;
+            // 默认选中上次用的角色（多号时不至于每次都被第一个角色顶掉）
+            const savedId = (auth.getRole() || {}).roleId;
+            const first = (savedId && list.find(r => String(r.roleId) === String(savedId))) || list[0] || null;
             setSelRole(first);
             // 选角色即落 uid：不用等同步完成，账号区马上能显示「游戏 UID」
             if (first && first.roleId && auth.saveRole) {
@@ -1419,7 +1421,13 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
                                     className="bind-input"
                                     style={{ maxWidth: 200 }}
                                     value={selRole ? String(selRole.roleId) : ''}
-                                    onChange={e => setSelRole(roles.find(r => String(r.roleId) === e.target.value) || null)}
+                                    onChange={e => {
+                                        const next = roles.find(r => String(r.roleId) === e.target.value) || null;
+                                        setSelRole(next);
+                                        if (next && auth.saveRole) auth.saveRole(next.roleId, next.serverId || '1000', next.roleName);
+                                        setMsg(next ? `已切换到 ${next.roleName || next.roleId}（UID ${next.roleId}），历史记录按该 UID 重新核对` : '');
+                                        if (onRoleSwitch) onRoleSwitch();
+                                    }}
                                 >
                                     {roles.map(r => (
                                         <option key={r.roleId} value={String(r.roleId)}>
@@ -1860,7 +1868,7 @@ function WeekScoreCard({ area, ppc, roleId, serverId, trend, showTrendBtn, showS
 }
 
 // 账号卡片：一行摘要（是谁 / 库街区绑没绑 / 主操作），细节收进「详情」折叠里
-function AccountSection({ onSyncData, onAuthChange, onBoundChange, authReady, authTick, syncRef, onOpenLogin }) {
+function AccountSection({ onSyncData, onAuthChange, onBoundChange, authReady, authTick, syncRef, onRoleSwitch, onOpenLogin }) {
     const loggedIn = auth.isLoggedIn();
     const name = (loggedIn && (auth.playerName || auth.playerId)) || '未登录';
     const kuroPhone = getKuroPhone();
@@ -1907,7 +1915,7 @@ function AccountSection({ onSyncData, onAuthChange, onBoundChange, authReady, au
                     <summary><span>账号与绑定详情</span><em>换绑 · 数据管理</em></summary>
                     <div className="account-grid">
                         <WebLoginBlock onAuthChange={onAuthChange} onOpenLogin={onOpenLogin} />
-                        <KuroBlock onSyncData={onSyncData} onBoundChange={onBoundChange} authReady={authReady} authTick={authTick} syncRef={syncRef} />
+                        <KuroBlock onSyncData={onSyncData} onBoundChange={onBoundChange} onRoleSwitch={onRoleSwitch} authReady={authReady} authTick={authTick} syncRef={syncRef} />
                     </div>
                 </details>
             )}
@@ -2217,6 +2225,7 @@ export default function MinePage() {
                 authReady={authReady}
                 authTick={authTick}
                 syncRef={syncScoreRef}
+                onRoleSwitch={() => setSyncStamp(v => v + 1)}
                 onOpenLogin={() => setLoginModal('login')}
             />
 
@@ -2236,7 +2245,7 @@ export default function MinePage() {
                 <WzScoreSection
                     zones={wzZones}
                     syncStamp={syncStamp}
-                    roleId={(syncData && syncData.roleId) || (auth.getRole() || {}).roleId || (user && user.id) || null}
+                    roleId={(auth.getRole() || {}).roleId || (syncData && syncData.roleId) || (user && user.id) || null}
                     onChanged={() => setWeekSaved(getScores(WZ_SCORE_KEY).some(s => String(s.week) === String(wzWeek)))}
                 />
                 <PpcScoreSection bosses={ppcBosses} currentWeek={ppcWeek} syncStamp={syncStamp} />
