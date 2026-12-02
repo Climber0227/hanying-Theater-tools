@@ -1,212 +1,96 @@
 #!/usr/bin/env python3
-"""每天 18:30（Asia/Shanghai）把有登录态玩家的库街区战区分数拉一次，写进 wz_player_weeks。
-
-为什么是 18:30：
-  战区周日 18:00 结算（= 10:00Z），周一 05:00 开新周（= 前一周日 21:00Z）。
-  18:30 这一次既能拿到「当天最新分」，周日那一次又正好落在结算之后，
-  服务端按 week_finish < now 自动锁定该周，得到的就是最终结算分。
-
-链路：
-  1. GET  {SITE}/api/wz-scores?action=targets   （x-cron-secret）→ 拿到 token + 游戏 uid
-  2. 逐个调库街区：refreshData（让服务器去游戏拉最新）→ area（各区分数 + 阵容）
-  3. POST {SITE}/api/wz-scores?action=ingest    （x-cron-secret）→ upsert 快照
-
-环境变量：
-  SITE         站点地址，默认 https://jiatenghui.icu
-  CRON_SECRET  与 Vercel 上的同名环境变量一致（GitHub Actions 用 secrets.CRON_SECRET）
-  LIMIT        单次最多处理多少个玩家，默认 200
-  THROTTLE     每个玩家之间的间隔秒数，默认 0.8
+# -*- coding: utf-8 -*-
 """
+每日战区快照拉取（GitHub Actions 入口）
+
+服务端（api/wz-cron.js）自己从 user_data 取 kuro_token 去调库街区接口并把分数
+写进 wz_player_weeks —— token 不出服务端。本脚本只负责按批触发：
+
+    POST {SITE}/api/wz-cron?action=sync   {limit, offset}  header x-wz-token
+    直到 next >= total
+
+为什么不在 Actions 里直接调库街区：那需要把每个用户的 token 发给 Actions，
+一旦日志/缓存泄漏就等于泄漏所有人的库街区登录态。
+
+定时：每天 10:30 UTC（= 18:30 北京时间）。战区周日 18:00 关榜，所以周日那次
+拉到的就是该周最终分（服务端按 week_finish < now 自动置 locked=true）。
+"""
+
 import json
 import os
-import random
-import string
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
 
 SITE = os.environ.get('SITE', 'https://jiatenghui.icu').rstrip('/')
-CRON_SECRET = os.environ.get('CRON_SECRET', '').strip()
-LIMIT = int(os.environ.get('LIMIT', '200'))
-THROTTLE = float(os.environ.get('THROTTLE', '0.8'))
-
-KURO_BASE = 'https://api.kurobbs.com'
-UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
-
-# 周号基准：第 599 周 = 2026-11-29T21:00Z（周一 05:00 CST）开 → 2026-12-06T10:00Z（周日 18:00 CST）关
-# 注意开榜到关榜不是整 7 天：周一 05:00 开、周日 18:00 关，所以开始/结束各自用独立基准推进
-BASE_WEEK = 599
-BASE_START = datetime(2026, 11, 29, 21, 0, tzinfo=timezone.utc)
-BASE_FINISH = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
-WEEK = timedelta(days=7)
+WZ_TOKEN = os.environ.get('WZ_INGEST_TOKEN', 'huaxu-wz-mirror-2026')
+LIMIT = int(os.environ.get('LIMIT', '3'))     # 单次批大小（服务端上限 5）
+MAX_ROUNDS = int(os.environ.get('MAX_ROUNDS', '400'))
 
 
-def week_window(week):
-    delta = WEEK * (week - BASE_WEEK)
-    return BASE_START + delta, BASE_FINISH + delta
-
-
-def week_of_now(now=None):
-    now = now or datetime.now(timezone.utc)
-    return BASE_WEEK + int((now - BASE_START).total_seconds() // (7 * 86400))
-
-
-def rand_devcode():
-    return ''.join(random.choice(string.ascii_uppercase + string.digits) for _ in range(32))
-
-
-def http(url, data=None, headers=None, timeout=20):
-    body = None
-    h = {'User-Agent': UA, 'Accept': 'application/json, text/plain, */*'}
-    if headers:
-        h.update(headers)
-    if data is not None:
-        body = json.dumps(data).encode('utf-8')
-        h.setdefault('Content-Type', 'application/json')
-    req = urllib.request.Request(url, data=body, headers=h, method='POST' if body else 'GET')
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode('utf-8', 'replace'))
-
-
-def kuro_post(path, token, fields, timeout=20):
-    body = '&'.join(
-        '%s=%s' % (urllib.parse.quote(str(k)), urllib.parse.quote(str(v)))
-        for k, v in fields.items() if v is not None
-    ).encode('utf-8')
-    h = {
-        'User-Agent': UA,
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'source': 'h5',
-        'devcode': rand_devcode(),
-        'token': token,
-        'Accept': 'application/json, text/plain, */*',
-    }
-    req = urllib.request.Request(KURO_BASE + path, data=body, headers=h, method='POST')
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode('utf-8', 'replace'))
-
-
-def kuro_game(path, token, uid, server_id, timeout=25):
-    res = kuro_post(path, token, {'serverId': server_id, 'roleId': uid}, timeout)
-    if not isinstance(res, dict) or res.get('code') not in (0, 200):
-        raise RuntimeError('kuro %s: %s' % (path, (res or {}).get('msg') or (res or {}).get('message')))
-    return res.get('data') or {}
-
-
-def build_zones(area):
-    zones = []
-    stage_list = ((area or {}).get('areaInfo') or {}).get('stageFightInfoList') or []
-    for stage in stage_list:
-        name = stage.get('stageName')
-        if not name:
-            continue
-        team = []
-        subs = []
-        for bf in stage.get('areaBuffFightInfoList') or []:
-            if not bf.get('buffName'):
-                continue
-            subs.append({'name': bf.get('buffName'), 'score': bf.get('point') or 0})
-            for item in bf.get('bodyList') or []:
-                info = item.get('bodyInfo') or {}
-                body = info.get('body') or {}
-                if body.get('bodyName'):
-                    team.append({
-                        'name': body.get('bodyName'),
-                        'grade': info.get('grade') or '',
-                        'id': body.get('bodyId') or '',
-                    })
-        zones.append({
-            'name': name,
-            'score': stage.get('point') or 0,
-            'team': team,
-            'subZones': [s['name'] for s in subs],
-            'times': stage.get('totalNum') or 0,
-        })
-    return zones
-
-
-def fetch_targets():
-    players, offset = [], 0
-    while True:
-        url = '%s/api/wz-scores?action=targets&limit=200&offset=%d' % (SITE, offset)
-        res = http(url, headers={'x-cron-secret': CRON_SECRET}, timeout=30)
-        data = (res or {}).get('data') or {}
-        batch = data.get('players') or []
-        players.extend(batch)
-        offset += len(batch)
-        if not batch or offset >= int(data.get('total') or 0):
-            break
-    return players
-
-
-def post_snapshot(uid, week, difficulty, role_name, total, zones, start, finish):
-    payload = {
-        'uid': uid,
-        'week': week,
-        'difficulty': difficulty,
-        'roleName': role_name,
-        'total': total,
-        'zones': zones,
-        'start': start.isoformat().replace('+00:00', 'Z'),
-        'finish': finish.isoformat().replace('+00:00', 'Z'),
-    }
-    return http('%s/api/wz-scores?action=ingest' % SITE, data=payload,
-                headers={'x-cron-secret': CRON_SECRET}, timeout=30)
+def call(action, body=None, timeout=60):
+    url = '%s/api/wz-cron?action=%s' % (SITE, action)
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode('utf-8')
+    req = urllib.request.Request(url, data=data, method='POST' if data is not None else 'GET')
+    req.add_header('content-type', 'application/json')
+    req.add_header('x-wz-token', WZ_TOKEN)
+    req.add_header('user-agent', 'huaxu-wz-snapshot/1.0')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode('utf-8', 'replace'))
+    except urllib.error.HTTPError as e:
+        payload = ''
+        try:
+            payload = e.read().decode('utf-8', 'replace')[:300]
+        except Exception:
+            pass
+        raise RuntimeError('HTTP %s %s %s' % (e.code, url, payload))
 
 
 def main():
-    if not CRON_SECRET:
-        print('[fatal] 缺少 CRON_SECRET')
-        return 1
-    now = datetime.now(timezone.utc)
-    week = week_of_now(now)
-    start, finish = week_window(week)
-    print('[week] %d  %s → %s  (now %s)' % (week, start.isoformat(), finish.isoformat(), now.isoformat()))
+    print('[site] %s  limit=%d  token=%d字符' % (SITE, LIMIT, len(WZ_TOKEN)))
+    offset = 0
+    totals = {'ok': 0, 'locked': 0, 'skip': 0, 'fail': 0}
+    total_players = None
+    rounds = 0
 
-    players = fetch_targets()
-    players = players[:LIMIT]
-    print('[targets] %d 个玩家（本次最多 %d）' % (len(players), LIMIT))
+    while rounds < MAX_ROUNDS:
+        rounds += 1
+        res = call('sync', {'limit': LIMIT, 'offset': offset})
+        data = (res or {}).get('data') or {}
+        total_players = data.get('total', total_players)
+        print('[batch %d] total=%s offset=%s next=%s ok=%s locked=%s skip=%s fail=%s' % (
+            rounds, data.get('total'), data.get('offset'), data.get('next'),
+            data.get('ok'), data.get('locked'), data.get('skip'), data.get('fail')))
 
-    ok = skip = fail = locked = 0
-    for i, p in enumerate(players, 1):
-        uid, token, server_id = p['uid'], p['token'], p.get('serverId') or '1000'
-        try:
-            try:
-                kuro_game('/haru/roleBox/refreshData', token, uid, server_id)
-            except Exception as e:  # 刷新失败就用缓存数据继续
-                print('  [warn] %s refreshData: %s' % (uid, e))
-            area = kuro_game('/haru/roleBox/area', token, uid, server_id)
-            zones = build_zones(area)
-            if not zones:
-                skip += 1
-                print('  [skip] %s 没有战区数据（本周未参与？）' % uid)
-                continue
-            total = sum(z['score'] for z in zones)
-            difficulty = 16
-            res = post_snapshot(uid, week, difficulty, p.get('roleName') or '',
-                                total, zones, start, finish)
-            data = (res or {}).get('data') or {}
-            if data.get('locked'):
-                locked += 1
-            ok += 1
-            print('  [ok] %s %s 总分 %d 区 %d 个%s' % (
-                uid, p.get('roleName') or '', total, len(zones),
-                '（已锁定）' if data.get('locked') else ''))
-        except Exception as e:
-            fail += 1
-            msg = str(e)
-            print('  [fail] %s %s' % (uid, msg[:160]))
-            if 'token' in msg.lower() or '登录' in msg:
-                print('         ↑ 可能需要重新绑定库街区')
-        if i < len(players):
-            time.sleep(THROTTLE + random.random() * 0.4)
+        for item in (data.get('results') or []):
+            state = item.get('state')
+            if state in totals:
+                totals[state] += 1
+            if state == 'fail':
+                print('  [fail] %s %s' % (item.get('uid'), item.get('reason')))
+            elif state == 'skip':
+                print('  [skip] %s %s' % (item.get('uid'), item.get('reason')))
+            elif state == 'locked':
+                print('  [locked] %s 总分 %s（该周已锁定）' % (item.get('uid'), item.get('total')))
+            else:
+                print('  [ok] %s 总分 %s 区 %s 个' % (item.get('uid'), item.get('total'), item.get('zones')))
 
-    print('[done] ok=%d locked=%d skip=%d fail=%d' % (ok, locked, skip, fail))
-    return 0 if fail == 0 else 2
+        nxt = data.get('next')
+        if nxt is None or nxt <= offset:
+            break
+        offset = nxt
+        if total_players is not None and offset >= total_players:
+            break
+        time.sleep(1.0)
+
+    print('[done] players=%s rounds=%d ok=%d locked=%d skip=%d fail=%d' % (
+        total_players, rounds, totals['ok'], totals['locked'], totals['skip'], totals['fail']))
+    # 单个人失败（token 过期等）不算整轮失败，日志里可见即可
+    return 0
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # 默认分支是 main（旧版原生），脚本都在 refactor-react 上：
+          # 默认分支是 main（旧版原生），脚本在 refactor-react 上：
           # 固定检出该分支，schedule / 手动触发都不会跑到不存在的脚本
           ref: refactor-react
 
@@ -22,11 +22,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Pull kuro scores and store snapshots
+      - name: Trigger server-side snapshot sync
         env:
-          # 与 Vercel 环境变量 CRON_SECRET 一致（同一份 secret 复用给 /api/trends 与 /api/wz-scores）
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          # 服务端 /api/wz-cron 的 x-wz-token；与 api/wz-ranks 入库用的是同一个
+          # （Vercel 环境变量 WZ_INGEST_TOKEN 可覆盖，默认值在仓库里）
+          WZ_INGEST_TOKEN: ${{ secrets.WZ_INGEST_TOKEN || 'huaxu-wz-mirror-2026' }}
           SITE: https://jiatenghui.icu
-          LIMIT: '200'
-          THROTTLE: '0.8'
+          LIMIT: '3'
+          MAX_ROUNDS: '400'
         run: python scripts/wz_snapshot_pull.py
