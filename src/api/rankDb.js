@@ -59,6 +59,7 @@ function toRecord(entry, finish, roleId) {
         totalDiff: 0,
         timestamp: finish || 0,
         source: 'rank-db',
+        locked: true, // 榜单库是结算值，快照不能覆盖
         roleId: roleId ? String(roleId) : undefined
     };
 }

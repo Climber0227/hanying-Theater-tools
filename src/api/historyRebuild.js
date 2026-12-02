@@ -4,6 +4,7 @@
 // 所以只要有 roleId，任何用户的历史都能重建，不依赖本地残留。
 import { DIFFICULTY_OPTIONS } from './config.js';
 import { loadPlayerWarzoneHistory } from './client.js';
+import { isWeekSettled } from '../utils/weekWindow.js';
 import { readScores, writeScores } from './scoreStore.js';
 import { toWeek } from '../utils/scores.js';
 
@@ -83,6 +84,7 @@ export function buildWzRecords(history, playerId) {
             totalDiff: 0,
             timestamp: Date.parse(wz.end) || Date.parse(wz.start) || 0,
             source: 'huaxu-history',
+            locked: isWeekSettled(wz.activity),
             roleId: String(playerId)
         });
     }

@@ -41,3 +41,6 @@ scripts/patch-unverified.cjs
 scripts/patch-unverified-css.cjs
 scripts/patch-rename-source.cjs
 scripts/patch-priority-test.cjs
+scripts/patch-snapshot-lock.cjs
+scripts/patch-snapshot-lock2.cjs
+scripts/patch-lock-order.cjs

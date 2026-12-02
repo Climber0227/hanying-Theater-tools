@@ -62,6 +62,8 @@ export function mergeRecord(a, b, ctx = {}) {
         if (ownerA === mine && ownerB !== mine) return a;
         if (ownerB === mine && ownerA !== mine) return b;
     }
+    // 1) 结算锁定：locked 的那条（榜单库 / 已结算周）当骨架，快照只能补空，不能改分数
+    if (!!a.locked !== !!b.locked) return a.locked ? a : b;
     // 骨架选择：真实记录 > 未上榜占位 > 区数更全 > 官方来源 > 更晚时间
     if (!!a.missing !== !!b.missing) return a.missing ? b : a;
     const officialA = OFFICIAL_SOURCES.includes(a.source);

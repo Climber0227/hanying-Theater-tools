@@ -6,6 +6,7 @@ import { auth } from '../api/auth.js';
 import { readScores, writeScores, removeScore, syncScores, syncState, flushPendingScores } from '../api/scoreStore.js';
 import { rebuildWzHistory } from '../api/historyRebuild.js';
 import { syncHistoryRanks } from '../api/rankDb.js';
+import { pushWeekSnapshot } from '../api/snapshot.js';
 import {
     getKuroToken, clearKuroToken,
     getKuroPhone, setKuroPhone, clearKuroPhone,
@@ -2084,6 +2085,10 @@ export default function MinePage() {
                 roleId: myRoleId
             }], { roleId: myRoleId });
             savedWz = true;
+            // 每周快照入库：这一周结算前会反复更新，结算后服务端锁定只读
+            pushWeekSnapshot({
+                week: wzWeek, diff, zones: zoneScores, total, roleId: myRoleId
+            }, (accountInfo && accountInfo.roleName) || (selRole && selRole.roleName) || '');
 
             // 本周按时采样（换周清理；挑战次数或分数变化都记点——挑战×分数图表的数据源）
             try {
