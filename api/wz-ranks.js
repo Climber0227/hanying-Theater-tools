@@ -134,8 +134,14 @@ async function ingest(req, res, body) {
             .from('wz_rank_rows')
             .upsert(rows, { onConflict: 'week,difficulty,player_id' });
         if (error) {
-            console.error('wz-ranks upsert error:', error.message);
-            return res.status(500).json({ error: error.code === '42P01' ? 'table_missing' : '入库失败' });
+            console.error('wz-ranks upsert error:', error.code, error.message);
+            const missing = error.code === '42P01'
+                || error.code === 'PGRST205'
+                || /could not find the table|schema cache/i.test(error.message || '');
+            return res.status(missing ? 503 : 500).json({
+                error: missing ? 'table_missing' : '入库失败',
+                detail: error.code
+            });
         }
     }
 
