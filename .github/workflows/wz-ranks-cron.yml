@@ -1,0 +1,26 @@
+name: wz-ranks-cron
+
+on:
+  schedule:
+    # 战区每周一 10:00 (UTC) 结算，之后半小时抓上一周的 16 个段位榜单入库
+    - cron: '30 10 * * 1'
+  workflow_dispatch: {}
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install curl_cffi
+
+      - name: Mirror last week's rankings
+        env:
+          # 与 Vercel 环境变量 WZ_INGEST_TOKEN 一致；未配置时用脚本内置默认值
+          WZ_INGEST_TOKEN: ${{ secrets.WZ_INGEST_TOKEN }}
+        run: python scripts/wz_ranks_weekly.py

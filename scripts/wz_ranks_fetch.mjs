@@ -42,6 +42,31 @@ const DIFFS = (() => {
 })();
 const CONCURRENCY = Number(arg('concurrency', 4)) || 4;
 const RETRIES = Number(arg('retries', 3)) || 3;
+// 抓取与入库分两步：先把每周每段位的裁剪结果落盘（--fetch-only），
+// 库里表就绪后再 --ingest-only 回放缓存，避免重复打源站
+const CACHE_DIR = arg('cache', 'tmp/wz-ranks-cache');
+const FETCH_ONLY = process.argv.includes('--fetch-only');
+const INGEST_ONLY = process.argv.includes('--ingest-only');
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+function cachePath(week, diff) {
+    return path.join(CACHE_DIR, `w${week}-d${diff}.json`);
+}
+
+async function readCache(week, diff) {
+    try {
+        return JSON.parse(await readFile(cachePath(week, diff), 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+async function writeCache(week, diff, data) {
+    await mkdir(CACHE_DIR, { recursive: true });
+    await writeFile(cachePath(week, diff), JSON.stringify(data));
+}
 
 async function getJson(url, timeout = 60000) {
     const ctrl = new AbortController();
@@ -148,7 +173,7 @@ async function main() {
     }
 
     let done = new Set();
-    if (!DRY) {
+    if (!DRY && !FETCH_ONLY) {
         try {
             const cov = await loadCoverage();
             done = cov.done;
@@ -178,14 +203,26 @@ async function main() {
             const task = tasks[cursor++];
             const label = `w${task.week}/d${task.diff}`;
             try {
+                // 入库阶段只读缓存；抓取阶段缓存命中就跳过
+                let taskData = INGEST_ONLY ? await readCache(task.week, task.diff) : await readCache(task.week, task.diff);
+                if (taskData) {
+                    if (!taskData.empty && !INGEST_ONLY && !DRY) await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                    if (taskData.empty) empty++;
+                    else { ok++; totalRows += (taskData.rows || []).length; }
+                    continue;
+                }
+                if (INGEST_ONLY) { fail++; failures.push(`${label}: 缓存缺失`); continue; }
+
                 const payload = await fetchWeek(task.diff, task.week);
-                const taskData = trim(payload);
+                taskData = trim(payload);
                 if (!taskData.rows.length) {
                     empty++;
+                    await writeCache(task.week, task.diff, { empty: true });
                     if (ok + empty + fail <= 3 || (ok + empty + fail) % 50 === 0) console.log(`[${label}] 无榜单数据（该段位该周没开）`);
                     continue;
                 }
-                if (!DRY) await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                await writeCache(task.week, task.diff, { ...taskData, week: task.week, difficulty: task.diff });
+                if (!DRY && !FETCH_ONLY) await ingest({ ...taskData, week: task.week, difficulty: task.diff });
                 ok++;
                 totalRows += taskData.rows.length;
                 if (ok % 20 === 0 || ok <= 3) {

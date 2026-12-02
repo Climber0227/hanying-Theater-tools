@@ -57,6 +57,8 @@ export function mergeRecord(a, b) {
     else base = toTime(b.timestamp) >= toTime(a.timestamp) ? b : a;
     const other = base === a ? b : a;
     const out = { ...other, ...base };
+    // 「未上榜」只是占位标记：骨架是真实记录时要把占位标记丢掉
+    if (!base.missing) delete out.missing;
 
     // 时间戳同时被用来显示「第N周 起止日期」，只能跟骨架走，不能取两者较晚的那个
     out.timestamp = base.timestamp || other.timestamp;
