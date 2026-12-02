@@ -206,6 +206,8 @@ export const auth = {
         localStorage.removeItem(AUTH_TOKEN_KEY);
         localStorage.removeItem(AUTH_PLAYER_ID_KEY);
         localStorage.removeItem(AUTH_PLAYER_NAME_KEY);
+        // 待上传队列不能跨账号带走：登出即清，避免把上一个账号的改动补传到新账号
+        localStorage.removeItem('huaxu_scores_pending');
     },
 
     // 账号切换时隔离本地分数：上一个人的历史不能带进新账号

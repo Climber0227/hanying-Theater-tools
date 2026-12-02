@@ -95,6 +95,22 @@ await page.route('**/api/wz-ranks?**', route => {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock) });
 });
 
+// 本周区名/周号：不 mock 的话代理 502+直连抖动会让战区表格停在骨架屏
+const wzMock = { status: 'success', data: { warzone: { activity: 599, challenge: 16, area: { zones: [
+    { name: '暗影深林', description: '合军聚众：全员加成', buffs: [{ name: '零落' }] },
+    { name: '火焰轮回', description: '困兽犹斗：单怪上限', buffs: [{ name: '焚身' }] },
+    { name: '熵钟异数', description: '祸不单行：双怪', buffs: [{ name: '逆流' }] }
+] } } } };
+await page.route('**/servers/cn/warzone/current/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wzMock) }));
+await page.route('**/servers/cn/ppc/current/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', data: { ppc: { activity: 599, bosses: [{ name: 'Boss1' }] } } }) }));
+
+// 云端接口假成功：否则 401 会把 token 清掉，页面直接变成只读态
+await page.route('**/api/user-data**', route => {
+    const m = route.request().method();
+    if (m === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', data: {} }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"success"}' });
+});
+
 await page.addInitScript(roleId => {
     localStorage.setItem('huaxu_auth_token', 'test-token');
     localStorage.setItem('huaxu_auth_player_id', '13800138000');

@@ -69,7 +69,12 @@ const chipB = await authed.locator('.score-store').first().textContent().catch((
 // ---------- C) 待上传状态 ----------
 const pending = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 watch(pending);
-await pending.route('**/api/user-data**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloudPayload) }));
+// GET 正常、PUT 全挂 → 补传失败，chip 应该停在「待上传」
+await pending.route('**/api/user-data**', r => {
+    const m = r.request().method();
+    if (m === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloudPayload) });
+    return r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' });
+});
 await pending.addInitScript(roleId => {
     localStorage.clear();
     localStorage.setItem('huaxu_auth_token', 'test-token');
@@ -80,7 +85,7 @@ await pending.addInitScript(roleId => {
     localStorage.setItem('huaxu_scores_pending', JSON.stringify(['wz']));
 }, ROLE_ID);
 await pending.goto(URL, { waitUntil: 'domcontentloaded' });
-await pending.waitForTimeout(2500);
+await pending.waitForTimeout(4000);
 const chipC = await pending.locator('.score-store').first().textContent().catch(() => '');
 
 console.log(JSON.stringify({
