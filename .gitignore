@@ -37,3 +37,5 @@ docs/perf/fixture-*.json
 PGRUID-main/
 tmp/
 scripts/patch-role-switch.cjs
+scripts/patch-unverified.cjs
+scripts/patch-unverified-css.cjs

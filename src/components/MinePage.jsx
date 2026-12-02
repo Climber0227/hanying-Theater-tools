@@ -843,7 +843,9 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                             </button>
                                         )
                                         : (z.score > 0
-                                            ? <em className="score-cell-rank warn" title="这周有分数，但没进该段位前100">未进前100</em>
+                                            ? ((s.dbMiss || s.source === 'rank-db')
+                                                ? <em className="score-cell-rank warn" title="这周有分数，但没进该段位前100">未进前100</em>
+                                                : <em className="score-cell-rank muted" title="这周的分数是库街区同步时的快照，还没和榜单库核对；点「补全历史」核对">未核对</em>)
                                             : <em className="score-cell-rank off">未上榜</em>))}
                             </div>
                         </td>
@@ -851,9 +853,10 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                     renderTotalRank={s => {
                         if (s.missing) return <em className="score-total-rank off">未上榜</em>;
                         if (!s.totalRank) {
-                            return s.total > 0
+                            if (s.total <= 0) return <em className="score-total-rank off">未上榜</em>;
+                            return (s.dbMiss || s.source === 'rank-db')
                                 ? <em className="score-total-rank warn" title="这周有分数，但没进该段位前100">未进前100</em>
-                                : <em className="score-total-rank off">未上榜</em>;
+                                : <em className="score-total-rank muted" title="这周的总分是库街区同步时的快照，还没和榜单库核对；点「补全历史」核对">未核对</em>;
                         }
                         if (s.totalRank <= 100) {
                             return <em className="score-total-rank ok">全榜 #{s.totalRank}</em>;

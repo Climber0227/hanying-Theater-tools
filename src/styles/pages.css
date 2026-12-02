@@ -2764,6 +2764,17 @@
     .week-team-btn { padding: 4px 10px; font-size: 10px; min-height: 30px; }
 }
 
+/* 库街区同步快照、尚未和榜单库核对过 */
+.score-total-rank.muted,
+.score-cell-rank.muted {
+    color: #7c828c;
+    background: rgba(124, 130, 140, 0.1);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-style: normal;
+    font-weight: 500;
+}
+
 /* 有分数但没进该段位前100：与「未上榜」（压根没打）区分开 */
 .score-total-rank.warn,
 .score-cell-rank.warn {
