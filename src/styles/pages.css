@@ -2798,3 +2798,18 @@
 .score-store.cloud { color: #2f9e6d; background: rgba(47, 158, 109, 0.12); }
 .score-store.pending { color: #b07a12; background: rgba(176, 122, 18, 0.12); }
 .score-store.local { color: #6b7280; background: rgba(107, 114, 128, 0.12); }
+
+/* 游戏 UID（排行榜只认这个号，必须显式露出来） */
+.ma-uid {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: var(--text);
+    background: rgba(63, 110, 203, 0.1);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    cursor: pointer;
+}
+.ma-uid:hover { background: rgba(63, 110, 203, 0.18); }

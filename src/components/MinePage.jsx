@@ -39,6 +39,7 @@ const TODAY_SAMPLES_KEY = 'my_wz_today_samples';
 const LAST_SYNC_KEY = 'my_wz_last_sync';
 // 最近一次「按官方历史补全」的时间（12 小时内不重复自动补）
 const REBUILD_AT_KEY = 'my_wz_rebuild_at';
+const RANK_SYNC_AT_KEY = 'my_wz_rank_sync_at';
 
 // 段位（组名 + 区间）→ 难度 ID（如 英雄小队 + 80-120 → 15）
 // 库街区 groupName 带"小队"后缀（如 "英雄小队"），groupLevel 带空格（如 "80 - 120"），
@@ -671,7 +672,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             return;
         }
         rankSyncBusyRef.current = true;
-        setRankSync({ state: 'running', msg: '正在核对历史排行榜…' });
+        setRankSync({ state: 'running', msg: '正在同步历史排行榜…' });
         try {
             const res = await syncHistoryRanks(roleId);
             if (res.noRole) {
@@ -686,7 +687,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             if (res.missing) bits.push(`${res.missing} 周未上榜（没进该段位前100）`);
             setRankSync({
                 state: 'done',
-                msg: `已核对 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`
+                msg: `已按榜单库同步 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`
             });
         } catch (e) {
             const msg = e && e.message === '榜单库未初始化'
@@ -697,6 +698,32 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             rankSyncBusyRef.current = false;
         }
     };
+
+    // 登录后自动同步榜单库：拿到游戏 uid 直接跑，30 分钟内重复打开不重复请求
+    useEffect(() => {
+        if (!auth.isLoggedIn() || !roleId) return;
+        const rid = String(roleId);
+        if (!/^d{5,9}$/.test(rid) || /^1[3-9]d{9}$/.test(rid)) return;
+        let lastAt = 0;
+        try { lastAt = Number(localStorage.getItem(RANK_SYNC_AT_KEY)) || 0; } catch { /* 忽略 */ }
+        if (Date.now() - lastAt < 30 * 60 * 1000) return;
+        try { localStorage.setItem(RANK_SYNC_AT_KEY, String(Date.now())); } catch { /* 忽略 */ }
+        runRankSync();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roleId, syncStamp]);
+
+    // 登录后自动同步榜单库：有游戏 uid 就直接跑，30 分钟内重复打开不重复请求
+    useEffect(() => {
+        if (!auth.isLoggedIn() || !roleId) return;
+        const rid = String(roleId);
+        if (!/^\d{5,9}$/.test(rid) || /^1[3-9]\d{9}$/.test(rid)) return;
+        let lastAt = 0;
+        try { lastAt = Number(localStorage.getItem(RANK_SYNC_AT_KEY)) || 0; } catch { /* 忽略 */ }
+        if (Date.now() - lastAt < 30 * 60 * 1000) return;
+        try { localStorage.setItem(RANK_SYNC_AT_KEY, String(Date.now())); } catch { /* 忽略 */ }
+        runRankSync();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roleId, syncStamp]);
 
     // 自动补全：本地不足 40 周（官方保留约 100 周）时静默跑一次，24 小时内不重复
     useEffect(() => {
@@ -722,14 +749,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                             disabled={rebuild.state === 'running'}
                         >
                             {rebuild.state === 'running' ? '补全中…' : '补全历史'}
-                        </button>
-                        <button
-                            className="msh-rebuild"
-                            onClick={runRankSync}
-                            disabled={rankSync.state === 'running'}
-                            title="按榜单镜像库核对每周分数、段位、阵容与名次；没进前100的周会标成未上榜"
-                        >
-                            {rankSync.state === 'running' ? '核对中…' : '同步历史排行榜'}
                         </button>
                     </div>
                 )}
@@ -773,16 +792,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                             title="按官方历史接口补全：换设备、云端被覆盖或新账号都能恢复每周分数与阵容"
                         >
                             {rebuild.state === 'running' ? '补全中…' : '补全历史'}
-                        </button>
-                    )}
-                    {roleId && (
-                        <button
-                            className="msh-rebuild"
-                            onClick={runRankSync}
-                            disabled={rankSync.state === 'running'}
-                            title="按榜单镜像库核对每周分数、段位、阵容与名次；没进前100的周会标成未上榜"
-                        >
-                            {rankSync.state === 'running' ? '核对中…' : '同步历史排行榜'}
                         </button>
                     )}
                 </div>
@@ -1855,6 +1864,7 @@ function AccountSection({ onSyncData, onAuthChange, onBoundChange, authReady, au
     const loggedIn = auth.isLoggedIn();
     const name = (loggedIn && (auth.playerName || auth.playerId)) || '未登录';
     const kuroPhone = getKuroPhone();
+    const role = auth.getRole ? auth.getRole() : null;
     return (
         <div className="mine-section mine-account" id="mine-account">
             <div className="ma-row">
@@ -1870,6 +1880,17 @@ function AccountSection({ onSyncData, onAuthChange, onBoundChange, authReady, au
                         {loggedIn
                             ? <span>账号 ID {auth.playerId}</span>
                             : <span>登录后分数自动备份，换设备也能看历史</span>}
+                        {role && role.roleId && (
+                            <span
+                                className="ma-uid"
+                                title="游戏内 UID：排行榜只认这个号，点一下复制"
+                                onClick={() => {
+                                    navigator.clipboard && navigator.clipboard.writeText(String(role.roleId)).catch(() => {});
+                                }}
+                            >
+                                游戏 UID {role.roleId}{role.roleName ? ` · ${role.roleName}` : ''}
+                            </span>
+                        )}
                         <span className={`ma-badge${kuroPhone ? ' on' : ''}`}>
                             库街区 {kuroPhone ? maskPhone(kuroPhone) : '未绑定'}
                         </span>
