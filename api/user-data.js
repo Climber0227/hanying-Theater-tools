@@ -13,7 +13,7 @@ const BASE_KEYS = [
     'role_id', 'role_server', 'role_name', 'bind', 'history', 'follows', 'kuro_token', 'kuro_phone'];
 // 分数改为按游戏 UID 存：wz_scores:46126488 / ppc_scores:46126488
 // 无后缀的 wz_scores / ppc_scores 是旧数据（整包，未区分角色），保留可读可写，用于迁移期兼容
-const SCORE_KEY_RE = /^(wz|ppc)_scores(:d{4,12})?$/;
+const SCORE_KEY_RE = /^(wz|ppc)_scores(:\d{4,12})?$/;
 const isScoreKey = k => typeof k === 'string' && SCORE_KEY_RE.test(k);
 const isAllowedKey = k => BASE_KEYS.indexOf(k) >= 0 || isScoreKey(k);
 const backupKeyOf = k => (isScoreKey(k) ? `${k}_bak` : null);

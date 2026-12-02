@@ -5,11 +5,11 @@ const AUTH_TOKEN_KEY = 'huaxu_auth_token';
 // 本地分数归属哪个账号：换号登录时不能把上一个人的历史带进新账号
 const SCORES_OWNER_KEY = 'huaxu_scores_owner';
 // 分数云端键：wz_scores:46126488（按游戏 uid 分开存），无后缀的是历史整包数据
-const SCORE_CLOUD_RE = /^(wz|ppc)_scores(?::(d{4,12}))?$/;
+const SCORE_CLOUD_RE = /^(wz|ppc)_scores(?::(\d{4,12}))?$/;
 const SCORE_KINDS_OF_CLOUD = { wz_scores: 'wz_scores', ppc_scores: 'ppc_scores' };
 export function scoreCloudKey(cloudKey, roleId) {
     const rid = roleId == null ? '' : String(roleId);
-    return rid && /^d{4,12}$/.test(rid) ? `${cloudKey}:${rid}` : cloudKey;
+    return rid && /^\d{4,12}$/.test(rid) ? `${cloudKey}:${rid}` : cloudKey;
 }
 export function parseScoreCloudKey(key) {
     const m = typeof key === 'string' ? key.match(SCORE_CLOUD_RE) : null;
