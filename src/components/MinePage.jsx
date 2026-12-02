@@ -5,6 +5,7 @@ import { getFollows, saveFollows } from '../api/storage.js';
 import { auth } from '../api/auth.js';
 import { readScores, writeScores, removeScore, syncScores } from '../api/scoreStore.js';
 import { rebuildWzHistory } from '../api/historyRebuild.js';
+import { syncHistoryRanks } from '../api/rankDb.js';
 import {
     getKuroToken, clearKuroToken,
     getKuroPhone, setKuroPhone, clearKuroPhone,
@@ -358,19 +359,21 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                                         </em>
                                     )}
                                     <em
-                                        className={`score-src ${s.source === 'kuro-history' ? 'official' : 'legacy'}`}
+                                        className={`score-src ${s.source === 'kuro-history' ? 'official' : s.source === 'rank-db' ? 'rank' : 'legacy'}`}
                                         title={s.source === 'kuro-history'
                                             ? '来源：官方历史接口（分数、区数、阵容以游戏内最终结算为准）'
-                                            : '来源：库街区同步或旧本地记录，若与官方历史冲突会以官方数据为准'}
+                                            : s.source === 'rank-db'
+                                                ? '来源：榜单镜像库（当周该段位 top100 结算数据）'
+                                                : '来源：库街区同步或旧本地记录，若与官方历史冲突会以官方数据为准'}
                                     >
-                                        {s.source === 'kuro-history' ? '官方' : '同步'}
+                                        {s.source === 'kuro-history' ? '官方' : s.source === 'rank-db' ? '榜单' : '同步'}
                                     </em>
                                 </td>
                             )}
                             <td className="score-week-cell">第{s.week}周<span className="score-week-range">{weekRangeLabel(s.timestamp)}</span></td>
                             {renderCell(s)}
                             <td className="score-total">
-                                <span>{formatNumber(s.total)}</span>
+                                <span>{s.total == null ? '—' : formatNumber(s.total)}</span>
                                 {renderTotalRank && renderTotalRank(s)}
                             </td>
                             {onTeam && (
@@ -462,6 +465,8 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
     const recalcOneRef = useRef(null);
     const recalcDoneRef = useRef({}); // 已完成排名重算的周（防重复请求）
     const backfillDoneRef = useRef({}); // 已尝试过机制标签补齐的周（补不出来也不能无限重试）
+    const [rankSync, setRankSync] = useState({ state: 'idle', msg: '' });
+    const rankSyncBusyRef = useRef(false);
 
     useEffect(() => { setScores(getScores(WZ_SCORE_KEY)); }, [syncStamp]);
 
@@ -613,6 +618,38 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         }
     };
 
+    // 核对历史排行榜：读我们自己的榜单镜像库（488 周起每周 × 16 段位的 top100 已落库），
+    // 按 roleId 找出自己每周的分数/段位/阵容/名次；库里抓过但自己没进前100 → 标记「该周未上榜」
+    const runRankSync = async () => {
+        if (!roleId || rankSyncBusyRef.current) return;
+        rankSyncBusyRef.current = true;
+        setRankSync({ state: 'running', msg: '正在核对历史排行榜…' });
+        try {
+            const res = await syncHistoryRanks(roleId);
+            if (!res.checked) {
+                setRankSync({ state: 'error', msg: '榜单库里还没有可核对的周（抓取任务尚未跑过）' });
+                return;
+            }
+            setScores(getScores(WZ_SCORE_KEY));
+            onChanged && onChanged();
+            const bits = [];
+            if (res.added) bits.push(`新增 ${res.added} 周`);
+            if (res.updated) bits.push(`更新 ${res.updated} 周`);
+            if (res.missing) bits.push(`${res.missing} 周未上榜`);
+            setRankSync({
+                state: 'done',
+                msg: `已核对 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，库里共 ${res.weeks} 周记录`
+            });
+        } catch (e) {
+            const msg = e && e.message === '榜单库未初始化'
+                ? '榜单库还没初始化：先在 Supabase SQL Editor 执行 supabase/wz_ranks.sql'
+                : '核对失败，稍后再试';
+            setRankSync({ state: 'error', msg });
+        } finally {
+            rankSyncBusyRef.current = false;
+        }
+    };
+
     // 自动补全：本地不足 40 周（官方保留约 100 周）时静默跑一次，24 小时内不重复
     useEffect(() => {
         if (!roleId) return;
@@ -637,10 +674,19 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                         >
                             {rebuild.state === 'running' ? '补全中…' : '补全历史'}
                         </button>
+                        <button
+                            className="msh-rebuild"
+                            onClick={runRankSync}
+                            disabled={rankSync.state === 'running'}
+                            title="按榜单镜像库核对每周分数、段位、阵容与名次；没进前100的周会标成未上榜"
+                        >
+                            {rankSync.state === 'running' ? '核对中…' : '同步历史排行榜'}
+                        </button>
                     </div>
                 )}
             </div>
             {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
+            {rankSync.msg && <div className={`msh-rebuild-msg ${rankSync.state}`}>{rankSync.msg}</div>}
             <div className="mine-skeleton">
                 <span className="skeleton" />
                 <span className="skeleton" />
@@ -679,9 +725,20 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                             {rebuild.state === 'running' ? '补全中…' : '补全历史'}
                         </button>
                     )}
+                    {roleId && (
+                        <button
+                            className="msh-rebuild"
+                            onClick={runRankSync}
+                            disabled={rankSync.state === 'running'}
+                            title="按榜单镜像库核对每周分数、段位、阵容与名次；没进前100的周会标成未上榜"
+                        >
+                            {rankSync.state === 'running' ? '核对中…' : '同步历史排行榜'}
+                        </button>
+                    )}
                 </div>
             </div>
             {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
+            {rankSync.msg && <div className={`msh-rebuild-msg ${rankSync.state}`}>{rankSync.msg}</div>}
             {scores.length === 0 ? (
                 <div className="mine-empty">同步一次分数后，这里会显示本周曲线与每周历史</div>
             ) : (
@@ -693,7 +750,15 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                     columns={columns}
                     groupCol
                     tip="区排名 #同阵容名次/总人数 · 排名按该周所处段位（传奇/英雄…）计算，总分旁为该段位总榜排名，未进前100显示晋级差距"
-                    renderCell={s => s.zones.map((z, i) => (
+                    renderCell={s => (s.missing
+                        ? columns.map((c, i) => (
+                            <td key={i}>
+                                <div className="score-cell">
+                                    <span className="score-cell-empty">{i === 0 ? '该周未上榜' : '—'}</span>
+                                </div>
+                            </td>
+                        ))
+                        : s.zones.map((z, i) => (
                         <td key={i}>
                             <div className="score-cell">
                                 <span className="score-cell-head">
@@ -722,8 +787,9 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                         : <em className="score-cell-rank off">未上榜</em>)}
                             </div>
                         </td>
-                    ))}
+                    )))}
                     renderTotalRank={s => {
+                        if (s.missing) return <em className="score-total-rank off">未上榜</em>;
                         if (!s.totalRank) return <em className="score-total-rank off">未上榜</em>;
                         if (s.totalRank <= 100) {
                             return <em className="score-total-rank ok">全榜 #{s.totalRank}</em>;
