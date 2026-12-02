@@ -2813,3 +2813,13 @@
     cursor: pointer;
 }
 .ma-uid:hover { background: rgba(63, 110, 203, 0.18); }
+
+/* 历史记录标题行右侧动作（补全历史） */
+.score-history-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.score-history-title .score-history-action { margin-left: auto; order: 2; }
+.score-history-title .score-history-tip { margin-left: auto; order: 1; }
+.score-history-title .score-history-action + .score-history-tip { margin-left: 0; }

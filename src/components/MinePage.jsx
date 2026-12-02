@@ -334,13 +334,14 @@ function extractZoneTags(full) {
     return { mech, monster, subZones };
 }
 
-function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId }) {
+function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, renderTotalRank, tip, currentRoleId, action }) {
     if (rows.length === 0) return null;
     const hasTeam = s => (s.zones || []).some(z => (z.team || []).length > 0);
     return (
         <>
             <div className="score-history-title">
                 历史记录
+                {action && <div className="score-history-action">{action}</div>}
                 {tip && <span className="score-history-tip">{tip}</span>}
             </div>
             <div className="table-scroll">
@@ -712,6 +713,17 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roleId, syncStamp]);
 
+    // 「补全历史」= 官方历史接口（每周分数 + 阵容）+ 榜单库（同阵容名次 / 全榜名次 / 未上榜判定）
+    const runFullBackfill = async () => {
+        if (!roleId) return;
+        if (rebuild.state === 'running' || rankSync.state === 'running') return;
+        await runRebuild(false);
+        await runRankSync();
+        setRebuild(prev => (prev.state === 'done'
+            ? { ...prev, msg: `${prev.msg}（含榜单名次核对）` }
+            : prev));
+    };
+
     // 登录后自动同步榜单库：有游戏 uid 就直接跑，30 分钟内重复打开不重复请求
     useEffect(() => {
         if (!auth.isLoggedIn() || !roleId) return;
@@ -741,17 +753,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             <div className="mine-section-header">
                 <h3>我的战区</h3>
                 <StoreChip state={syncState('wz')} />
-                {roleId && (
-                    <div className="msh-right">
-                        <button
-                            className="msh-rebuild"
-                            onClick={() => runRebuild(false)}
-                            disabled={rebuild.state === 'running'}
-                        >
-                            {rebuild.state === 'running' ? '补全中…' : '补全历史'}
-                        </button>
-                    </div>
-                )}
             </div>
             {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
             {rankSync.msg && <div className={`msh-rebuild-msg ${rankSync.state}`}>{rankSync.msg}</div>}
@@ -784,16 +785,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                 : <em className="msh-rank">未上榜</em>}
                         </span>
                     )}
-                    {roleId && (
-                        <button
-                            className="msh-rebuild"
-                            onClick={() => runRebuild(false)}
-                            disabled={rebuild.state === 'running'}
-                            title="按官方历史接口补全：换设备、云端被覆盖或新账号都能恢复每周分数与阵容"
-                        >
-                            {rebuild.state === 'running' ? '补全中…' : '补全历史'}
-                        </button>
-                    )}
                 </div>
             </div>
             {rebuild.msg && <div className={`msh-rebuild-msg ${rebuild.state}`}>{rebuild.msg}</div>}
@@ -813,6 +804,16 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                     columns={columns}
                     groupCol
                     currentRoleId={roleId}
+                    action={roleId ? (
+                        <button
+                            className="msh-rebuild"
+                            onClick={runFullBackfill}
+                            disabled={rebuild.state === 'running' || rankSync.state === 'running'}
+                            title="拿游戏 UID 去查官方历史接口 + 榜单库：补全每周分数、阵容、名次，没上榜的周标出来"
+                        >
+                            {rebuild.state === 'running' || rankSync.state === 'running' ? '补全中…' : '补全历史'}
+                        </button>
+                    ) : null}
                     tip="区排名 #同阵容名次/总人数 · 排名按该周所处段位（传奇/英雄…）计算，总分旁为该段位总榜排名，未进前100显示晋级差距"
                     renderCell={s => (s.missing
                         ? columns.map((c, i) => (
@@ -1243,7 +1244,12 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
         getKuroRoleList(token).then(list => {
             if (cancelled) return;
             setRoles(list);
-            setSelRole(list[0] || null);
+            const first = list[0] || null;
+            setSelRole(first);
+            // 选角色即落 uid：不用等同步完成，账号区马上能显示「游戏 UID」
+            if (first && first.roleId && auth.saveRole) {
+                auth.saveRole(first.roleId, first.serverId || '1000', first.roleName);
+            }
             setBusy('');
         }).catch(e => {
             if (cancelled) return;
@@ -1264,6 +1270,7 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
             setAccountInfo(null);
             return;
         }
+        if (auth.saveRole) auth.saveRole(selRole.roleId, selRole.serverId || '1000', selRole.roleName);
         let cancelled = false;
         getAccountData(token, selRole.roleId, selRole.serverId || '1000').then(res => {
             if (cancelled || !res) return;
