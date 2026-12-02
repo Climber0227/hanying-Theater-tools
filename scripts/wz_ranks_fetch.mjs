@@ -139,11 +139,14 @@ async function ingest(task) {
     const res = await fetch(`${API_BASE}/api/wz-ranks?action=ingest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-wz-token': TOKEN },
-        body: JSON.stringify(task)
+        body: JSON.stringify(task),
+        signal: AbortSignal.timeout(45000)
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`ingest ${res.status}: ${text.slice(0, 200)}`);
-    return JSON.parse(text);
+    const json = JSON.parse(text);
+    if (!json.count) throw new Error(`ingest 写入 0 行（week=${task.week} diff=${task.difficulty}）`);
+    return json;
 }
 
 async function loadCoverage() {
@@ -203,10 +206,12 @@ async function main() {
             const task = tasks[cursor++];
             const label = `w${task.week}/d${task.diff}`;
             try {
-                // 入库阶段只读缓存；抓取阶段缓存命中就跳过
-                let taskData = INGEST_ONLY ? await readCache(task.week, task.diff) : await readCache(task.week, task.diff);
+                // 入库阶段只读缓存；抓取阶段缓存命中就跳过（命中缓存但还没入库时要补入库）
+                let taskData = await readCache(task.week, task.diff);
                 if (taskData) {
-                    if (!taskData.empty && !INGEST_ONLY && !DRY) await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                    if (!taskData.empty && !DRY && !FETCH_ONLY) {
+                        await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                    }
                     if (taskData.empty) empty++;
                     else { ok++; totalRows += (taskData.rows || []).length; }
                     continue;

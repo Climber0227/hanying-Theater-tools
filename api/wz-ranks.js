@@ -44,9 +44,11 @@ function buildRows(week, difficulty, area, list) {
     const areaMeta = new Map((area || []).map(z => [String(z.id), z]));
     const rows = [];
     for (const r of list) {
-        const player = (r && r.player) || {};
+        // 兼容两种行格式：原始 rankings（player.id/name + score）与抓取脚本裁剪后的（playerId/name + total）
+        const player = (r && r.player) || { id: r && r.playerId, name: r && r.name };
         const playerId = String(player.id == null ? '' : player.id);
         if (!/^\d{1,12}$/.test(playerId)) continue;
+        const scoreOf = x => (x && x.score != null ? x.score : x && x.total);
         const zones = [];
         for (const zd of (r.zones || [])) {
             if (!zd || zd.id == null) continue;
@@ -70,7 +72,7 @@ function buildRows(week, difficulty, area, list) {
             });
         }
         if (zones.length === 0) continue;
-        const total = r.score != null ? num(r.score) : zones.reduce((a, z) => a + z.score, 0);
+        const total = scoreOf(r) != null ? num(scoreOf(r)) : zones.reduce((a, z) => a + z.score, 0);
         rows.push({
             playerId,
             playerName: String(player.name || '').slice(0, 40),
