@@ -195,9 +195,9 @@ module.exports = async function handler(req, res) {
             .eq('player_id', playerId)
             .order('week', { ascending: false });
         if (error) {
-            console.error('wz-ranks select error:', error.message);
-            const missing = error.code === '42P01';
-            return res.status(missing ? 503 : 500).json({ error: missing ? 'table_missing' : '查询失败' });
+            console.error('wz-ranks select error:', error.code, error.message);
+            const missing = error.code === '42P01' || error.code === 'PGRST205' || /could not find the table|schema cache/i.test(error.message || '');
+            return res.status(missing ? 503 : 500).json({ error: missing ? 'table_missing' : '查询失败', detail: error.code });
         }
 
         const coverage = await readCoverage().catch(() => []);
