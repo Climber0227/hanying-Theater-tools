@@ -699,7 +699,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                                                 onClick={() => recalcOneWeek(s.week)}
                                                 disabled={rebuild.state === 'running'}
                                             >
-                                                {recalcOneRef.current === String(s.week) ? '…' : '—'}
+                                                {recalcOneRef.current === String(s.week) ? '…' : '重算'}
                                             </button>
                                         )
                                         : <em className="score-cell-rank off">未上榜</em>)}
