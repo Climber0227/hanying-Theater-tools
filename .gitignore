@@ -44,3 +44,7 @@ scripts/patch-priority-test.cjs
 scripts/patch-snapshot-lock.cjs
 scripts/patch-snapshot-lock2.cjs
 scripts/patch-lock-order.cjs
+
+# python
+__pycache__/
+*.pyc

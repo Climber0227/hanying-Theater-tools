@@ -16,6 +16,7 @@ const supabaseKey = (process.env.SUPABASE_SERVICE_KEY || '').replace(/[\r\n\s]/g
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 const INGEST_TOKEN = (process.env.WZ_INGEST_TOKEN || 'huaxu-wz-mirror-2026').trim();
+const CRON_SECRET = (process.env.CRON_SECRET || '').trim();
 const MIN_WEEK = 400;
 const MAX_WEEK = 2000;
 
@@ -53,7 +54,8 @@ function isTableMissing(error) {
 }
 
 async function ingest(req, res, body) {
-    const provided = String(req.headers['x-wz-token'] || '') === INGEST_TOKEN;
+    const provided = String(req.headers['x-wz-token'] || '') === INGEST_TOKEN
+        || (!!CRON_SECRET && String(req.headers['x-cron-secret'] || '') === CRON_SECRET);
     const player = provided ? (body.uid ? String(body.uid) : '') : await authPlayer(req);
     if (!provided && !player) return json(res, 401, { status: 'error', message: '未登录或 token 失效' });
 
@@ -141,6 +143,54 @@ async function list(req, res, query) {
     return json(res, 200, { status: 'success', data: { uid, weeks: data || [] } }, 'public, s-maxage=30');
 }
 
+// GET /api/wz-scores?action=targets&limit=50&offset=0
+//   header: x-cron-secret: <CRON_SECRET>
+//   返回绑定了库街区的玩家（含 token），供每天 18:30 的定时任务逐个拉分
+//   只把 token 给持有 CRON_SECRET 的调度方，接口本身不缓存
+async function targets(req, res, query) {
+    if (!CRON_SECRET || String(req.headers['x-cron-secret'] || '') !== CRON_SECRET) {
+        return json(res, 401, { status: 'error', message: 'unauthorized' });
+    }
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
+    const offset = Math.max(0, Number(query.offset) || 0);
+    const keys = ['kuro_token', 'role_id', 'role_server', 'role_name'];
+    const { data, error } = await supabase
+        .from('user_data')
+        .select('player_id,data_key,data')
+        .in('data_key', keys)
+        .limit(8000);
+    if (error) {
+        if (isTableMissing(error)) {
+            return json(res, 503, { status: 'error', error: 'table_missing', detail: 'user_data' });
+        }
+        return json(res, 500, { status: 'error', error: 'query_failed', detail: error.code || '' });
+    }
+    const byPlayer = new Map();
+    (data || []).forEach(row => {
+        const pid = String(row.player_id || '');
+        if (!pid) return;
+        if (!byPlayer.has(pid)) byPlayer.set(pid, {});
+        byPlayer.get(pid)[row.data_key] = row.data;
+    });
+    const all = [];
+    byPlayer.forEach((v, pid) => {
+        const token = typeof v.kuro_token === 'string' ? v.kuro_token.trim() : '';
+        const uid = v.role_id == null ? '' : String(v.role_id).trim();
+        if (!token || !/^\d{4,12}$/.test(uid)) return; // 没绑库街区或没拿到游戏 uid 的跳过
+        all.push({
+            playerId: pid,
+            uid,
+            serverId: v.role_server ? String(v.role_server) : '1000',
+            roleName: v.role_name ? String(v.role_name).slice(0, 32) : '',
+            token
+        });
+    });
+    return json(res, 200, {
+        status: 'success',
+        data: { total: all.length, offset, limit, players: all.slice(offset, offset + limit) }
+    });
+}
+
 module.exports = async function handler(req, res) {
     try {
         const query = req.query || {};
@@ -150,7 +200,10 @@ module.exports = async function handler(req, res) {
             if (action === 'ingest') return await ingest(req, res, body);
             return json(res, 404, { status: 'error', message: 'unknown action' });
         }
-        if (req.method === 'GET') return await list(req, res, query);
+        if (req.method === 'GET') {
+            if (action === 'targets') return await targets(req, res, query);
+            return await list(req, res, query);
+        }
         return json(res, 405, { status: 'error', message: 'method not allowed' });
     } catch (e) {
         return json(res, 500, { status: 'error', error: 'internal', detail: String((e && e.message) || e).slice(0, 200) });
