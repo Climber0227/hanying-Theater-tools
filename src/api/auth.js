@@ -45,7 +45,9 @@ const STORAGE_KEYS = {
 const STRING_KEYS = new Set(['kuro_token', 'kuro_phone', 'role_id', 'role_server', 'role_name']);
 
 // 登录自动推送排除库街区绑定（绑定归属由主动绑定动作决定，防止换账号串号）
-const PUSH_EXCLUDE = new Set(['kuro_token', 'kuro_phone']);
+// 登录时整包推送要跳过的键：手机号属于隐私，只在绑定/登录那一刻单条上传
+// kuro_token 不再排除：定时任务每天 18:30 要用它去库街区拉分，服务端必须有
+const PUSH_EXCLUDE = new Set(['kuro_phone']);
 
 export const auth = {
     token: null,

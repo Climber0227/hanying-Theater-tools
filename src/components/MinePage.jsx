@@ -1196,6 +1196,9 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
             if (saved) {
                 // uid 落到云端账号下：换设备登录不用再同步一次库街区
                 auth.saveRole(selRole.roleId, selRole.serverId || '1000', selRole.roleName);
+                // token 也补一份到云端：定时任务（每天 18:30）要用它去库街区拉分，
+                // 覆盖「先绑库街区、后登录账号」这种顺序导致 token 从没上传过的人
+                if (token) auth.syncToCloud('kuro_token', token);
                 // 真正写入本周记录才记录同步时间并提示成功（周信息未就绪时不节流，下次可再自动同步）
                 localStorage.setItem(KURO_AUTO_SYNC_KEY, String(Date.now()));
                 if (!auto) setMsg('已同步并保存本周分数');
