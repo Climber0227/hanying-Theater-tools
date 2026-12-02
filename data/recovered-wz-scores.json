@@ -1,0 +1,819 @@
+[
+  {
+    "week": 593,
+    "diff": "16",
+    "groupName": "传奇小队",
+    "groupLevel": "80 - 120",
+    "challengeTimes": 346,
+    "zones": [
+      {
+        "name": "暗影深林",
+        "score": 34849015,
+        "team": [
+          {
+            "name": "破渊",
+            "grade": "SSS",
+            "id": 1421003
+          },
+          {
+            "name": "极锋",
+            "grade": "SSS",
+            "id": 1141004
+          },
+          {
+            "name": "晖暮",
+            "grade": "SSS",
+            "id": 1041005
+          }
+        ],
+        "times": 331,
+        "mech": "祸不单行",
+        "monster": "双怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 1,
+          "total": 52
+        }
+      },
+      {
+        "name": "猩红冰原",
+        "score": 14058999,
+        "team": [
+          {
+            "name": "骇影",
+            "grade": "SSS",
+            "id": 1291003
+          },
+          {
+            "name": "明晰梦",
+            "grade": "SS",
+            "id": 1211003
+          },
+          {
+            "name": "逆冕",
+            "grade": "SS3",
+            "id": 1021007
+          }
+        ],
+        "times": 4,
+        "mech": "困兽犹斗",
+        "monster": "单怪",
+        "subZones": []
+      },
+      {
+        "name": "熵钟异数",
+        "score": 14484254,
+        "team": [
+          {
+            "name": "破渊",
+            "grade": "SSS",
+            "id": 1421003
+          },
+          {
+            "name": "极锋",
+            "grade": "SSS",
+            "id": 1141004
+          },
+          {
+            "name": "晖暮",
+            "grade": "SSS",
+            "id": 1041005
+          }
+        ],
+        "times": 11,
+        "mech": "合军聚众",
+        "monster": "群怪",
+        "subZones": [
+          "镭射合金",
+          "晦色渊隙"
+        ]
+      }
+    ],
+    "total": 63392268,
+    "totalRank": 101,
+    "totalDiff": 13776101,
+    "timestamp": 1792489959447
+  },
+  {
+    "diff": "15",
+    "week": 592,
+    "total": 54811739,
+    "zones": [
+      {
+        "mech": "斗众之势",
+        "name": "镭射合金",
+        "team": [
+          {
+            "id": 1401003,
+            "name": "安魂",
+            "grade": "SSS"
+          },
+          {
+            "id": 1051005,
+            "name": "芒星之迹",
+            "grade": "SSS"
+          },
+          {
+            "id": 1031005,
+            "name": "霁梦",
+            "grade": "SS3"
+          }
+        ],
+        "score": 16064330,
+        "times": 2,
+        "monster": "群怪",
+        "subZones": []
+      },
+      {
+        "mech": "合军聚众",
+        "name": "空域浮台",
+        "team": [
+          {
+            "id": 1391003,
+            "name": "亡歌",
+            "grade": "SSS"
+          },
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1171004,
+            "name": "终焉",
+            "grade": "SSS"
+          }
+        ],
+        "score": 9774249,
+        "times": 3,
+        "monster": "群怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 48,
+          "total": 48
+        }
+      },
+      {
+        "mech": "斗众之势",
+        "name": "熵钟异数",
+        "team": [],
+        "score": 28973160,
+        "times": 45,
+        "monster": "群怪",
+        "subZones": [
+          "暗影深林",
+          "袭凛危塔"
+        ]
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1791895818324,
+    "totalDiff": 0,
+    "totalRank": 66,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 50
+  },
+  {
+    "diff": "15",
+    "week": 590,
+    "total": 66203755,
+    "zones": [
+      {
+        "mech": "困兽犹斗",
+        "name": "暗影深林",
+        "team": [
+          {
+            "id": 1421003,
+            "name": "破渊",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          },
+          {
+            "id": 1041005,
+            "name": "晖暮",
+            "grade": "SSS"
+          }
+        ],
+        "score": 34745728,
+        "times": 338,
+        "monster": "单怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 1,
+          "total": 38
+        }
+      },
+      {
+        "mech": "祸不单行",
+        "name": "猩红冰原",
+        "team": [
+          {
+            "id": 1291003,
+            "name": "骇影",
+            "grade": "SSS"
+          },
+          {
+            "id": 1211003,
+            "name": "明晰梦",
+            "grade": "SS"
+          },
+          {
+            "id": 1021007,
+            "name": "逆冕",
+            "grade": "SS3"
+          }
+        ],
+        "score": 13315427,
+        "times": 1,
+        "monster": "双怪",
+        "subZones": []
+      },
+      {
+        "mech": "祸不单行",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1421003,
+            "name": "破渊",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          },
+          {
+            "id": 1041005,
+            "name": "晖暮",
+            "grade": "SSS"
+          }
+        ],
+        "score": 18142600,
+        "times": 6,
+        "monster": "双怪",
+        "subZones": [
+          "机械工厂",
+          "晦色渊隙"
+        ],
+        "teamRank": {
+          "rank": 1,
+          "total": 1
+        }
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1791047700416,
+    "totalDiff": 123393,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 345
+  },
+  {
+    "diff": "15",
+    "week": 588,
+    "total": 44094656,
+    "zones": [
+      {
+        "mech": "祸不单行",
+        "name": "机械工厂",
+        "team": [
+          {
+            "id": 1261003,
+            "name": "回音",
+            "grade": "SS"
+          },
+          {
+            "id": 1241003,
+            "name": "檀心",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          }
+        ],
+        "score": 6613742,
+        "times": 4,
+        "monster": "双怪",
+        "subZones": []
+      },
+      {
+        "mech": "合军聚众",
+        "name": "空域浮台",
+        "team": [
+          {
+            "id": 1391003,
+            "name": "亡歌",
+            "grade": "SSS"
+          },
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1171004,
+            "name": "终焉",
+            "grade": "SSS"
+          }
+        ],
+        "score": 14665299,
+        "times": 14,
+        "monster": "群怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 24,
+          "total": 43
+        }
+      },
+      {
+        "mech": "困兽犹斗",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1331003,
+            "name": "谬影",
+            "grade": "SSS"
+          },
+          {
+            "id": 1061004,
+            "name": "不落日",
+            "grade": "SS"
+          },
+          {
+            "id": 1051005,
+            "name": "芒星之迹",
+            "grade": "SSS"
+          }
+        ],
+        "score": 22815615,
+        "times": 77,
+        "monster": "单怪",
+        "subZones": [
+          "火焰轮回",
+          "涡流围壁"
+        ],
+        "teamRank": {
+          "rank": 6,
+          "total": 5
+        }
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1789694524834,
+    "totalDiff": 13267839,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 95
+  },
+  {
+    "diff": "15",
+    "week": 587,
+    "total": 24042366,
+    "zones": [
+      {
+        "mech": "祸不单行",
+        "name": "暗影深林",
+        "team": [
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          },
+          {
+            "id": 1041005,
+            "name": "晖暮",
+            "grade": "SSS"
+          }
+        ],
+        "score": 24042366,
+        "times": 1,
+        "monster": "双怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 1,
+          "total": 14
+        }
+      },
+      {
+        "mech": "斗众之势",
+        "name": "猩红冰原",
+        "team": [],
+        "score": 0,
+        "times": 0,
+        "monster": "群怪",
+        "subZones": []
+      },
+      {
+        "mech": "祸不单行",
+        "name": "熵钟异数",
+        "team": [],
+        "score": 0,
+        "times": 0,
+        "monster": "双怪",
+        "subZones": [
+          "机械工厂",
+          "袭凛危塔"
+        ]
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1788749683957,
+    "totalDiff": 14235488,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 1
+  },
+  {
+    "diff": "15",
+    "week": 585,
+    "total": 47349535,
+    "zones": [
+      {
+        "mech": "困兽犹斗",
+        "name": "机械工厂",
+        "team": [],
+        "score": 0,
+        "times": 0,
+        "monster": "单怪",
+        "subZones": []
+      },
+      {
+        "mech": "困兽犹斗",
+        "name": "空域浮台",
+        "team": [
+          {
+            "id": 1391003,
+            "name": "亡歌",
+            "grade": "SSS"
+          },
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1171004,
+            "name": "终焉",
+            "grade": "SSS"
+          }
+        ],
+        "score": 19845576,
+        "times": 16,
+        "monster": "单怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 21,
+          "total": 46
+        }
+      },
+      {
+        "mech": "困兽犹斗",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          },
+          {
+            "id": 1041005,
+            "name": "晖暮",
+            "grade": "SSS"
+          }
+        ],
+        "score": 27503959,
+        "times": 313,
+        "monster": "单怪",
+        "subZones": [
+          "暗影深林",
+          "岩流深壑"
+        ],
+        "teamRank": {
+          "rank": 2,
+          "total": 14
+        }
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1787830953839,
+    "totalDiff": 10191678,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 329
+  },
+  {
+    "diff": "16",
+    "week": 584,
+    "total": 24691766,
+    "zones": [
+      {
+        "mech": "祸不单行",
+        "name": "猩红冰原",
+        "team": [
+          {
+            "id": 1291003,
+            "name": "骇影",
+            "grade": "SSS"
+          },
+          {
+            "id": 1211003,
+            "name": "明晰梦",
+            "grade": "SS"
+          },
+          {
+            "id": 1021007,
+            "name": "逆冕",
+            "grade": "SS3"
+          }
+        ],
+        "score": 12977480,
+        "times": 3,
+        "monster": "双怪",
+        "subZones": []
+      },
+      {
+        "mech": "合军聚众",
+        "name": "机械工厂",
+        "team": [],
+        "score": 0,
+        "times": 0,
+        "monster": "群怪",
+        "subZones": []
+      },
+      {
+        "mech": "祸不单行",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1401003,
+            "name": "安魂",
+            "grade": "SSS"
+          },
+          {
+            "id": 1051005,
+            "name": "芒星之迹",
+            "grade": "SS3"
+          },
+          {
+            "id": 1031005,
+            "name": "霁梦",
+            "grade": "SS3"
+          }
+        ],
+        "score": 11714286,
+        "times": 5,
+        "monster": "双怪",
+        "subZones": [
+          "镭射合金",
+          "袭凛危塔"
+        ]
+      }
+    ],
+    "groupName": "传奇小队",
+    "timestamp": 1787055926331,
+    "totalDiff": 33010673,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 8
+  },
+  {
+    "diff": "15",
+    "week": 583,
+    "total": 56672795,
+    "zones": [
+      {
+        "mech": "困兽犹斗",
+        "name": "镭射合金",
+        "team": [
+          {
+            "id": 1401003,
+            "name": "安魂",
+            "grade": "SSS"
+          },
+          {
+            "id": 1051005,
+            "name": "芒星之迹",
+            "grade": "SS3"
+          },
+          {
+            "id": 1031005,
+            "name": "霁梦",
+            "grade": "SS3"
+          }
+        ],
+        "score": 13689273,
+        "times": 25,
+        "monster": "单怪",
+        "subZones": []
+      },
+      {
+        "mech": "斗众之势",
+        "name": "暗影深林",
+        "team": [
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1141004,
+            "name": "极锋",
+            "grade": "SSS"
+          },
+          {
+            "id": 1041005,
+            "name": "晖暮",
+            "grade": "SSS"
+          }
+        ],
+        "score": 25228181,
+        "times": 1417,
+        "monster": "群怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 1,
+          "total": 50
+        }
+      },
+      {
+        "mech": "祸不单行",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1331003,
+            "name": "谬影",
+            "grade": "SSS"
+          },
+          {
+            "id": 1061004,
+            "name": "不落日",
+            "grade": "SS"
+          },
+          {
+            "id": 1051005,
+            "name": "芒星之迹",
+            "grade": "SS3"
+          }
+        ],
+        "score": 17755341,
+        "times": 4,
+        "monster": "双怪",
+        "subZones": [
+          "火焰轮回",
+          "涡流围壁"
+        ]
+      }
+    ],
+    "groupName": "英雄小队",
+    "timestamp": 1786869196780,
+    "totalDiff": 2647709,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 1446
+  },
+  {
+    "diff": "16",
+    "week": 582,
+    "total": 46714560,
+    "zones": [
+      {
+        "mech": "困兽犹斗",
+        "name": "火焰轮回",
+        "team": [
+          {
+            "id": 1131004,
+            "name": "灼惘",
+            "grade": "SS"
+          },
+          {
+            "id": 1061004,
+            "name": "不落日",
+            "grade": "SS"
+          },
+          {
+            "id": 1021006,
+            "name": "誓焰",
+            "grade": "SS"
+          }
+        ],
+        "score": 13935372,
+        "monster": "单怪",
+        "subZones": []
+      },
+      {
+        "mech": "祸不单行",
+        "name": "空域浮台",
+        "team": [
+          {
+            "id": 1391003,
+            "name": "亡歌",
+            "grade": "SSS"
+          },
+          {
+            "id": 1321003,
+            "name": "幻日",
+            "grade": "SSS"
+          },
+          {
+            "id": 1171004,
+            "name": "终焉",
+            "grade": "SSS"
+          }
+        ],
+        "score": 18913308,
+        "monster": "双怪",
+        "subZones": [],
+        "teamRank": {
+          "rank": 9,
+          "total": 8
+        }
+      },
+      {
+        "mech": "困兽犹斗",
+        "name": "熵钟异数",
+        "team": [
+          {
+            "id": 1291003,
+            "name": "骇影",
+            "grade": "SSS"
+          },
+          {
+            "id": 1211003,
+            "name": "明晰梦",
+            "grade": "SS"
+          },
+          {
+            "id": 1021007,
+            "name": "逆冕",
+            "grade": "SS3"
+          }
+        ],
+        "score": 13865880,
+        "monster": "单怪",
+        "subZones": [
+          "猩红冰原",
+          "岩流深壑"
+        ]
+      }
+    ],
+    "groupName": "传奇小队",
+    "timestamp": 1786294553600,
+    "totalDiff": 42726310,
+    "totalRank": 101,
+    "groupLevel": "80 - 120",
+    "challengeTimes": 349
+  },
+  {
+    "diff": "16",
+    "week": 569,
+    "total": 29128885,
+    "zones": [
+      {
+        "mech": "祸不单行",
+        "name": "空域浮台",
+        "team": [],
+        "score": 13469293,
+        "monster": "双怪",
+        "subZones": []
+      },
+      {
+        "mech": "斗众之势",
+        "name": "镭射合金",
+        "team": [],
+        "score": 7776596,
+        "monster": "群怪",
+        "subZones": []
+      },
+      {
+        "mech": "困兽犹斗",
+        "name": "熵钟异数",
+        "team": [],
+        "score": 7882996,
+        "monster": "单怪",
+        "subZones": [
+          "火焰轮回",
+          "涡流围壁"
+        ]
+      }
+    ],
+    "timestamp": 1778068056509,
+    "totalDiff": 45681993,
+    "totalRank": 101
+  }
+]
