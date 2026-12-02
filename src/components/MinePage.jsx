@@ -685,7 +685,8 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             const bits = [];
             if (res.added) bits.push(`新增 ${res.added} 周`);
             if (res.updated) bits.push(`更新 ${res.updated} 周`);
-            if (res.missing) bits.push(`${res.missing} 周未上榜（没进该段位前100）`);
+            if (res.fallback) bits.push(`${res.fallback} 周库里未上榜、用你自己的记录兜底`);
+            if (res.missing) bits.push(`${res.missing} 周未上榜（两边都没进前100）`);
             setRankSync({
                 state: 'done',
                 msg: `已按榜单库同步 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`
@@ -714,20 +715,15 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roleId, syncStamp]);
 
-    // 「补全历史」：488–上周 的榜单已固化在我们自己的库，历史记录优先只读库（零源站请求）；
-    // 只有这个号在库里「一条分数都没有」时（新账号/换设备/云端也被清空），才回源站拉一次个人历史，
-    // 拉回来写进云端，之后任何设备都只读库。
+    // 「补全历史」：拿 uid 去我们自己的榜单库查 488–上周 的名次/分数/总分/阵容，
+    // 与站点自己保存的每周记录合并（库里未上榜的周用自己记录兜底，两边都没有才是未上榜）。
+    // 全程只读我们的库 + 本地/云端记录，不请求 huaxu 源站。
     const runFullBackfill = async () => {
         if (!roleId) return;
         if (rebuild.state === 'running' || rankSync.state === 'running') return;
-        const first = await runRankSync();
-        const real = (first && first.real) || 0;
-        if (real >= 5) {
-            setRebuild({ state: 'done', msg: `历史记录已按我们的库核对完毕（库里这个号有 ${real} 周分数），未请求源站` });
-            return;
-        }
-        await runRebuild(false);
+        setRebuild({ state: 'done', msg: '按我们的榜单库合并中…' });
         await runRankSync();
+        setRebuild({ state: 'done', msg: '' });
     };
 
     // 登录后自动同步榜单库：有游戏 uid 就直接跑，30 分钟内重复打开不重复请求
@@ -740,18 +736,6 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         if (Date.now() - lastAt < 30 * 60 * 1000) return;
         try { localStorage.setItem(RANK_SYNC_AT_KEY, String(Date.now())); } catch { /* 忽略 */ }
         runRankSync();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [roleId, syncStamp]);
-
-    // 自动补全：本地不足 40 周（官方保留约 100 周）时静默跑一次，24 小时内不重复
-    useEffect(() => {
-        if (!roleId) return;
-        let lastAt = 0;
-        try { lastAt = Number(localStorage.getItem(REBUILD_AT_KEY)) || 0; } catch { /* 忽略 */ }
-        if (Date.now() - lastAt < 24 * 3600 * 1000) return;
-        // 只补「没有任何分数记录」的账号：有分数就说明云/库已固化，别再打扰源站
-        if (getScores(WZ_SCORE_KEY).filter(s => !s.missing && (s.total || 0) > 0).length >= 5) return;
-        runRebuild(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roleId, syncStamp]);
 

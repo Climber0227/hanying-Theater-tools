@@ -120,32 +120,60 @@ export async function syncHistoryRanks(roleId) {
         return { checked: 0, added: 0, updated: 0, missing: 0, weeks: local.length, noRole: true };
     }
 
+    // 合并规则（2026-12-03 按用户定义重写）：
+    //   · 镜像库（我们自己的榜单库，488–上周已固化）× 站点自己的每周记录（库街区同步的实时分数）
+    //   · 库里有这一周这一玩家 → 用库（分数 / 总分 / 同阵容名次 / 全榜名次 / 阵容都以库里为准）
+    //   · 库里没有（该段位前 100 没他）但站点自己存了分数 → 用站点记录兜底，标 dbMiss 表示「库未上榜」
+    //   · 两边都没有 → 未上榜占位
+    //   · 最新周（库里还没抓）以及未来周 → 原样保留站点记录
+    const dbByWeek = new Map(weeks.map(w => [String(w.week), w]));
+    const covByWeek = new Map(coverage.map(c => [String(c.week), c]));
+    const owned = rec => rec && (!rec.roleId || String(rec.roleId) === String(roleId));
+
     const next = [];
     let added = 0;
     let updated = 0;
-    for (const entry of weeks) {
-        const finish = finishByWeek.get(String(entry.week)) || 0;
-        const rec = toRecord(entry, finish, roleId);
-        const cur = localByWeek.get(rec.week);
-        next.push(rec);
-        if (!cur) added++;
-        else updated++;
-    }
-
-    // 库里有该周（已抓过）但该玩家没上榜 → 记一笔「未上榜」，页面才知道这一周确实没进榜
-    // 但「本周用自己的分数同步过」的周不能被抹成占位：只要本地这条属于本账号（或没记 roleId），就保留真实分数
     let missing = 0;
+    let fallback = 0;
+
     for (const cov of coverage) {
         const week = String(cov.week);
+        const finish = cov.finish ? Date.parse(cov.finish) : 0;
+        const entry = dbByWeek.get(week);
         const localRec = localByWeek.get(week);
-        if (localRec && (!localRec.roleId || String(localRec.roleId) === String(roleId))) continue;
-        if (weeks.some(w => String(w.week) === week)) continue;
-        next.push(toMissingRecord(cov.week, cov.finish ? Date.parse(cov.finish) : 0, roleId));
+
+        if (entry) {
+            const rec = toRecord(entry, finish || (localRec && localRec.timestamp) || 0, roleId);
+            next.push(rec);
+            if (localRec) updated++; else added++;
+            dbByWeek.delete(week);
+            continue;
+        }
+        if (owned(localRec) && (localRec.total || 0) > 0) {
+            // 库里没这个号 → 站点记录兜底；名次归零，表格显示「未进前100」
+            next.push({ ...localRec, totalRank: 0, totalDiff: 0, dbMiss: true, timestamp: localRec.timestamp || finish });
+            fallback++;
+            continue;
+        }
+        next.push(toMissingRecord(cov.week, finish, roleId));
         missing++;
     }
 
+    // 库里有、但 coverage 之外的周（理论上不会出现，防御）
+    for (const [, entry] of dbByWeek) {
+        next.push(toRecord(entry, 0, roleId));
+        added++;
+    }
+
+    const inCov = w => covByWeek.has(String(w));
+    for (const rec of local) {
+        if (inCov(rec.week)) continue;
+        if (!owned(rec)) continue;      // 别的号的记录不保留
+        next.push(rec);
+    }
+
     const all = next.length ? writeScores('wz', next, { roleId }) : local;
-    // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖的周数（页面上报「库里共 N 周」用这个）
+    // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖周数；real = 真正有分数的周数
     const real = (all || []).filter(s => !s.missing && (s.total || 0) > 0).length;
-    return { checked: weeks.length + missing, added, updated, missing, weeks: all.length, mirrorWeeks: coverage.length, real };
+    return { checked: coverage.length, added, updated, missing, fallback, weeks: all.length, mirrorWeeks: coverage.length, real };
 }

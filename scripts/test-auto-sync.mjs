@@ -67,6 +67,9 @@ const uidText = await page.locator('.ma-uid').first().textContent().catch(() => 
 const msgs = await page.locator('.msh-rebuild-msg').allTextContents().catch(() => []);
 const btnCount = await page.locator('.msh-rebuild', { hasText: '同步历史排行榜' }).count();
 const rows = await page.locator('.score-table tbody tr').count();
+const sourceHits = page.__sourceHits || 0;
+const histBtn = await page.locator('.score-history-action .msh-rebuild').count();
+const headerBtn = await page.locator('.mine-section-header .msh-rebuild').count();
 
 console.log(JSON.stringify({
     '游戏UID渲染': uidText,
@@ -74,6 +77,9 @@ console.log(JSON.stringify({
     '状态提示': msgs,
     '还有同步按钮': btnCount,
     '表格行数': rows,
+    '源站个人历史请求数': sourceHits,
+    '历史行补全按钮': histBtn,
+    '标题行补全按钮': headerBtn,
     errors: errors.slice(0, 3)
 }, null, 2));
 
