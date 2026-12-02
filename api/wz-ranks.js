@@ -82,11 +82,21 @@ function buildRows(week, difficulty, area, list) {
         });
     }
 
-    // 同阵容名次：同区、同阵容的玩家按该区分数降序（并列同名次，与源站一致）
+    // 源站偶发同一玩家在同一批次里出现两次（分页/并列重复），按 playerId 去重，
+    // 否则 upsert 会报 21000（ON CONFLICT DO UPDATE cannot affect row a second time）
+    const seen = new Set();
+    const uniq = [];
     for (const row of rows) {
+        if (seen.has(row.playerId)) continue;
+        seen.add(row.playerId);
+        uniq.push(row);
+    }
+
+    // 同阵容名次：同区、同阵容的玩家按该区分数降序（并列同名次，与源站一致）
+    for (const row of uniq) {
         for (const z of row.zones) {
             const peers = [];
-            for (const other of rows) {
+            for (const other of uniq) {
                 const oz = other.zones.find(x => x.id === z.id);
                 if (oz) peers.push({ pid: other.playerId, score: oz.score, key: teamKey(oz.chars) });
             }
@@ -97,7 +107,7 @@ function buildRows(week, difficulty, area, list) {
         }
     }
 
-    return rows.map(r => ({
+    return uniq.map(r => ({
         week,
         difficulty,
         player_id: r.playerId,
@@ -147,25 +157,38 @@ async function ingest(req, res, body) {
         }
     }
 
-    // 记录已入库的周/段位（同一周多段位累加）
-    const { data: cur } = await supabase
-        .from('wz_rank_weeks')
-        .select('difficulties,rows,start,finish')
-        .eq('week', week)
-        .maybeSingle();
-    const diffs = new Set(((cur && cur.difficulties) || []).map(Number));
-    diffs.add(difficulty);
-    const { error: weekErr } = await supabase.from('wz_rank_weeks').upsert({
+    // 覆盖度由抓取脚本单独、每周一次地上报（见 action=week），
+    // 避免同周多个段位并发 read-modify-write 同一行造成锁等待
+    return res.status(200).json({ status: 'success', count: rows.length, week, difficulty });
+}
+
+// 每周一次上报「已入库段位」，脚本在所有段位跑完后调用
+async function ingestWeek(req, res, body) {
+    const token = String(req.headers['x-wz-token'] || '').trim();
+    if (!INGEST_TOKEN || token !== INGEST_TOKEN) return res.status(403).json({ error: 'forbidden' });
+
+    const week = parseInt(body.week, 10);
+    if (!Number.isInteger(week) || week < MIN_WEEK || week > MAX_WEEK) return res.status(400).json({ error: 'week 无效' });
+    const diffs = [...new Set((Array.isArray(body.difficulties) ? body.difficulties : [])
+        .map(d => parseInt(d, 10))
+        .filter(d => Number.isInteger(d) && d >= 1 && d <= 16))].sort((a, b) => a - b);
+    const rowCount = Math.max(0, parseInt(body.rows, 10) || 0);
+
+    const { error } = await supabase.from('wz_rank_weeks').upsert({
         week,
-        difficulties: [...diffs].sort((a, b) => a - b),
-        start: body.start || (cur && cur.start) || null,
-        finish: body.finish || (cur && cur.finish) || null,
-        rows: (rows.length || 0) + ((cur && cur.rows) || 0),
+        difficulties: diffs,
+        start: body.start || null,
+        finish: body.finish || null,
+        rows: rowCount,
         updated_at: new Date().toISOString()
     }, { onConflict: 'week' });
-    if (weekErr) console.error('wz-ranks week upsert error:', weekErr.message);
-
-    return res.status(200).json({ status: 'success', count: rows.length, week, difficulty });
+    if (error) {
+        console.error('wz-ranks week upsert error:', error.code, error.message);
+        const missing = error.code === '42P01' || error.code === 'PGRST205'
+            || /could not find the table|schema cache/i.test(error.message || '');
+        return res.status(missing ? 503 : 500).json({ error: missing ? 'table_missing' : '覆盖度写入失败', detail: error.code });
+    }
+    return res.status(200).json({ status: 'success', week, difficulties: diffs, rows: rowCount });
 }
 
 module.exports = async function handler(req, res) {
@@ -182,6 +205,8 @@ module.exports = async function handler(req, res) {
             try {
                 body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
             } catch { return res.status(400).json({ error: '无效请求' }); }
+            const action = String((req.query && req.query.action) || '');
+            if (action === 'week') return await ingestWeek(req, res, body);
             return await ingest(req, res, body);
         }
 

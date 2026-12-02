@@ -135,18 +135,71 @@ function trim(payload) {
     };
 }
 
+// 把缓存/裁剪后的数据转成接口期望的形状（player.id/name + score + buffs:[{name}]）
+// 这样旧缓存、旧部署都能直接入库，不依赖服务端是否已更新
+function toApiShape(task) {
+    const area = (task.area || []).map(z => ({
+        id: z.id,
+        name: z.name || '',
+        description: z.description || '',
+        buffs: (z.buffs || []).map(b => (typeof b === 'string' ? { name: b } : { name: b && b.name })).filter(b => b.name)
+    }));
+    const rows = (task.rows || []).map(r => {
+        const playerId = r.playerId != null ? r.playerId : r.player && r.player.id;
+        const name = r.name != null ? r.name : r.player && r.player.name;
+        const score = r.total != null ? r.total : r.score;
+        return {
+            player: { id: playerId, name: name || '' },
+            score: score || 0,
+            rank: r.rank || 0,
+            zones: (r.zones || []).map(z => ({
+                id: z.id,
+                score: z.score || 0,
+                characters: (z.characters || []).map(c => ({
+                    id: c.id,
+                    characterName: c.characterName || '',
+                    frameName: c.frameName || '',
+                    rank: c.rank || 0
+                }))
+            }))
+        };
+    }).filter(r => /^\d{1,12}$/.test(String(r.player.id)));
+    return {
+        week: task.week,
+        difficulty: task.difficulty != null ? task.difficulty : task.diff,
+        start: task.start || null,
+        end: task.finish || task.end || null,
+        area,
+        rows
+    };
+}
+
 async function ingest(task) {
+    const payload = toApiShape(task);
     const res = await fetch(`${API_BASE}/api/wz-ranks?action=ingest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-wz-token': TOKEN },
-        body: JSON.stringify(task),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(45000)
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`ingest ${res.status}: ${text.slice(0, 200)}`);
     const json = JSON.parse(text);
-    if (!json.count) throw new Error(`ingest 写入 0 行（week=${task.week} diff=${task.difficulty}）`);
+    if (!json.count) throw new Error(`ingest 写入 0 行（week=${task.week} diff=${task.diff}）`);
     return json;
+}
+
+// 每周一次性上报覆盖度
+async function postWeek({ week, difficulties, rows, start, finish }) {
+    const res = await fetch(`${API_BASE}/api/wz-ranks?action=week`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-wz-token': TOKEN },
+        body: JSON.stringify({ week, difficulties, rows, start, finish }),
+        signal: AbortSignal.timeout(30000)
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`week ${res.status}: ${text.slice(0, 200)}`);
+    return JSON.parse(text);
 }
 
 async function loadCoverage() {
@@ -198,8 +251,15 @@ async function main() {
 
     let ok = 0, empty = 0, fail = 0, totalRows = 0;
     const failures = [];
+    const weekStats = new Map();
     let cursor = 0;
     const started = Date.now();
+
+    function statOf(week) {
+        let st = weekStats.get(week);
+        if (!st) { st = { difficulties: [], rows: 0, start: null, finish: null }; weekStats.set(week, st); }
+        return st;
+    }
 
     async function worker(id) {
         while (cursor < tasks.length) {
@@ -210,10 +270,15 @@ async function main() {
                 let taskData = await readCache(task.week, task.diff);
                 if (taskData) {
                     if (!taskData.empty && !DRY && !FETCH_ONLY) {
-                        await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                        await prefill(async () => ingest({ ...taskData, week: task.week, difficulty: task.diff }));
                     }
+                    const st = statOf(task.week);
+                    st.difficulties.push(task.diff);
+                    st.start = st.start || taskData.start || null;
+                    st.finish = st.finish || taskData.finish || null;
                     if (taskData.empty) empty++;
-                    else { ok++; totalRows += (taskData.rows || []).length; }
+                    else { ok++; totalRows += (taskData.rows || []).length; st.rows += (taskData.rows || []).length; }
+                    if ((ok + empty) % 25 === 0) console.log(`[wz-ranks] 进度 ${ok + empty}/${tasks.length}（成功 ${ok}，空榜 ${empty}，失败 ${fail}）`);
                     continue;
                 }
                 if (INGEST_ONLY) { fail++; failures.push(`${label}: 缓存缺失`); continue; }
@@ -223,13 +288,20 @@ async function main() {
                 if (!taskData.rows.length) {
                     empty++;
                     await writeCache(task.week, task.diff, { empty: true });
+                    const st2 = statOf(task.week);
+                    st2.difficulties.push(task.diff);
                     if (ok + empty + fail <= 3 || (ok + empty + fail) % 50 === 0) console.log(`[${label}] 无榜单数据（该段位该周没开）`);
                     continue;
                 }
                 await writeCache(task.week, task.diff, { ...taskData, week: task.week, difficulty: task.diff });
-                if (!DRY && !FETCH_ONLY) await ingest({ ...taskData, week: task.week, difficulty: task.diff });
+                if (!DRY && !FETCH_ONLY) await prefill(async () => ingest({ ...taskData, week: task.week, difficulty: task.diff }));
                 ok++;
                 totalRows += taskData.rows.length;
+                const st3 = statOf(task.week);
+                st3.difficulties.push(task.diff);
+                st3.rows += taskData.rows.length;
+                st3.start = st3.start || taskData.start || null;
+                st3.finish = st3.finish || taskData.finish || null;
                 if (ok % 20 === 0 || ok <= 3) {
                     const rate = (ok / ((Date.now() - started) / 1000)).toFixed(2);
                     console.log(`[${label}] ok rows=${taskData.rows.length} 进度 ${ok}/${tasks.length} (${rate}/s)`);
@@ -243,7 +315,34 @@ async function main() {
         }
     }
 
+    // 单个组合的入库带重试（服务端偶发 5xx / 连接被掐）
+    async function prefill(fn) {
+        let lastErr;
+        for (let i = 1; i <= 3; i++) {
+            try { return await fn(); } catch (e) {
+                lastErr = e;
+                if (/写入 0 行|forbidden|week 无效/.test(e.message)) break;
+                await sleep(800 * i);
+            }
+        }
+        throw lastErr;
+    }
+
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length || 1) }, (_, i) => worker(i)));
+
+    // 每周一次性上报覆盖度（避免同周并发写同一行）
+    if (!DRY && !FETCH_ONLY) {
+        let weekOk = 0;
+        for (const [week, st] of [...weekStats.entries()].sort((a, b) => a[0] - b[0])) {
+            try {
+                await postWeek({ week, difficulties: st.difficulties, rows: st.rows, start: st.start, finish: st.finish });
+                weekOk++;
+            } catch (e) {
+                console.warn(`[w${week}] 覆盖度上报失败：${e.message}`);
+            }
+        }
+        console.log(`[wz-ranks] 覆盖度已上报 ${weekOk}/${weekStats.size} 周`);
+    }
 
     const mins = ((Date.now() - started) / 60000).toFixed(1);
     console.log(`\n[wz-ranks] 完成：成功 ${ok}，空榜 ${empty}，失败 ${fail}，写入 ${totalRows} 行，耗时 ${mins} 分钟`);
