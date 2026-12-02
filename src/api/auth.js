@@ -445,3 +445,9 @@ export const auth = {
         }
     }
 };
+
+// 调试出口：localStorage 里设 huaxu_debug=1 时把实例挂到 window，方便排查「云端到底推了什么」
+// 线上默认关闭，不影响普通用户
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined' && localStorage.getItem('huaxu_debug') === '1') {
+    window.__huaxuAuth = auth;
+}
