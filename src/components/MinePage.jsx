@@ -673,7 +673,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             return;
         }
         rankSyncBusyRef.current = true;
-        setRankSync({ state: 'running', msg: '正在同步历史排行榜…' });
+        setRankSync({ state: 'running', msg: '正在读我们的榜单库…' });
         try {
             const res = await syncHistoryRanks(roleId);
             if (res.noRole) {
@@ -690,6 +690,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
                 state: 'done',
                 msg: `已按榜单库同步 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`
             });
+            return res;
         } catch (e) {
             const msg = e && e.message === '榜单库未初始化'
                 ? '榜单库还没初始化：先在 Supabase SQL Editor 执行 supabase/wz_ranks.sql'
@@ -713,15 +714,20 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roleId, syncStamp]);
 
-    // 「补全历史」= 官方历史接口（每周分数 + 阵容）+ 榜单库（同阵容名次 / 全榜名次 / 未上榜判定）
+    // 「补全历史」：488–上周 的榜单已固化在我们自己的库，历史记录优先只读库（零源站请求）；
+    // 只有这个号在库里「一条分数都没有」时（新账号/换设备/云端也被清空），才回源站拉一次个人历史，
+    // 拉回来写进云端，之后任何设备都只读库。
     const runFullBackfill = async () => {
         if (!roleId) return;
         if (rebuild.state === 'running' || rankSync.state === 'running') return;
+        const first = await runRankSync();
+        const real = (first && first.real) || 0;
+        if (real >= 5) {
+            setRebuild({ state: 'done', msg: `历史记录已按我们的库核对完毕（库里这个号有 ${real} 周分数），未请求源站` });
+            return;
+        }
         await runRebuild(false);
         await runRankSync();
-        setRebuild(prev => (prev.state === 'done'
-            ? { ...prev, msg: `${prev.msg}（含榜单名次核对）` }
-            : prev));
     };
 
     // 登录后自动同步榜单库：有游戏 uid 就直接跑，30 分钟内重复打开不重复请求
@@ -743,7 +749,8 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
         let lastAt = 0;
         try { lastAt = Number(localStorage.getItem(REBUILD_AT_KEY)) || 0; } catch { /* 忽略 */ }
         if (Date.now() - lastAt < 24 * 3600 * 1000) return;
-        if (getScores(WZ_SCORE_KEY).length >= 40) return;
+        // 只补「没有任何分数记录」的账号：有分数就说明云/库已固化，别再打扰源站
+        if (getScores(WZ_SCORE_KEY).filter(s => !s.missing && (s.total || 0) > 0).length >= 5) return;
         runRebuild(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roleId, syncStamp]);
