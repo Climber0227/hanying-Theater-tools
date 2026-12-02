@@ -86,9 +86,41 @@ async function kuroGame(path, token, roleId, serverId, timeout) {
     return (result && result.data) || {};
 }
 
+// 段位文本 → 难度值（与 src/api/config.js 的 DIFFICULTY_OPTIONS 一一对应）
+const TIER_TABLE = [
+    ['传奇', '80', '16'],
+    ['英雄', '80', '15'],
+    ['领袖', '80', '14'], ['领袖', '55', '13'],
+    ['尖兵', '80', '12'], ['尖兵', '55', '11'], ['尖兵', '1', '10'],
+    ['先锋', '80', '9'], ['先锋', '55', '8'], ['先锋', '1', '7'],
+    ['侦察', '80', '6'], ['侦察', '55', '5'], ['侦察', '1', '4'],
+    ['预备', '80', '3'], ['预备', '55', '2'], ['预备', '1', '1']
+];
+
+function difficultyOf(groupName, groupLevel) {
+    const name = String(groupName || '');
+    const level = String(groupLevel || '');
+    const low = parseInt(String(level.split(/[-~—–]/)[0] || '').replace(/\D/g, ''), 10);
+    let matched = '';
+    TIER_TABLE.forEach(([tier, band, value]) => {
+        if (matched) return;
+        if (name.indexOf(tier) === -1) return;
+        const bandLow = Number(band);
+        const inBand = bandLow === 80
+            ? (!low || low >= 80)
+            : bandLow === 55 ? (low >= 55 && low < 80) : (low > 0 && low < 55);
+        if (inBand) matched = value;
+    });
+    if (matched) return matched;
+    // 兜底：认识段位但不认识区间时给该段位的最高档
+    for (const [tier, , value] of TIER_TABLE) {
+        if (name.indexOf(tier) !== -1) return value;
+    }
+    return '16';
+}
+
 // 库街区 area → 我们的 zones 结构（与前端 MinePage.jsx 的解析保持一致）
-function buildZones(area) {
-    const zones = [];
+function buildZones(area) {    const zones = [];
     const list = ((area || {}).areaInfo || {}).stageFightInfoList || [];
     list.forEach(stage => {
         if (!stage || !stage.stageName) return;
@@ -151,8 +183,16 @@ async function saveSnapshot(p) {
     try {
         await kuroGame('/haru/roleBox/refreshData', p.token, p.uid, p.serverId).catch(() => null);
         const area = await kuroGame('/haru/roleBox/area', p.token, p.uid, p.serverId);
+        const difficulty = difficultyOf(area && area.groupName, area && area.groupLevel);
         const zones = buildZones(area);
-        if (!zones.length) return { uid: p.uid, state: 'skip', reason: '本周没有战区数据' };
+        if (!zones.length) {
+            return {
+                uid: p.uid,
+                state: 'skip',
+                difficulty,
+                reason: `${(area && area.groupName) || '未知段位'}${(area && area.groupLevel) ? ' ' + area.groupLevel : ''}｜本周还没打`
+            };
+        }
         const total = zones.reduce((a, z) => a + z.score, 0);
 
         const { data: exist } = await supabase
@@ -167,7 +207,7 @@ async function saveSnapshot(p) {
         const { error } = await supabase.from('wz_player_weeks').upsert({
             uid: p.uid,
             week,
-            difficulty: 16,
+            difficulty: Number(difficulty) || 16,
             role_name: p.roleName || null,
             total,
             zones,
