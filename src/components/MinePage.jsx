@@ -791,7 +791,9 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             <MyTrendSection zones={zones} syncStamp={syncStamp} />
             <ChallengeSection zones={zones} syncStamp={syncStamp} />
                 <ScoreTable
-                    rows={collapseRows(scores)}
+                    rows={collapseRows(roleId
+                        ? scores.filter(s => !s.roleId || String(s.roleId) === String(roleId))
+                        : scores)}
                     columns={columns}
                     groupCol
                     currentRoleId={roleId}
