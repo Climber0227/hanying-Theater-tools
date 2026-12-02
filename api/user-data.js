@@ -9,7 +9,8 @@ const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseKey = (process.env.SUPABASE_SERVICE_KEY || '').replace(/[\r\n\s]/g, '');
 const supabase = createClient(supabaseUrl, supabaseKey);
 
-const ALLOWED_KEYS = ['bind', 'history', 'follows', 'wz_scores', 'ppc_scores', 'kuro_token', 'kuro_phone'];
+const ALLOWED_KEYS = [
+    'role_id', 'role_server', 'role_name','bind', 'history', 'follows', 'wz_scores', 'ppc_scores', 'kuro_token', 'kuro_phone'];
 // 覆盖前留一版的键（云端没有历史版本，事故时靠这里回滚）
 const BACKUP_OF = { wz_scores: 'wz_scores_bak', ppc_scores: 'ppc_scores_bak' };
 const READABLE_KEYS = [...ALLOWED_KEYS, ...Object.values(BACKUP_OF)];

@@ -4,7 +4,11 @@ import { mergeScores } from '../utils/scores.js';
 const AUTH_TOKEN_KEY = 'huaxu_auth_token';
 // 本地分数归属哪个账号：换号登录时不能把上一个人的历史带进新账号
 const SCORES_OWNER_KEY = 'huaxu_scores_owner';
-const SCORE_LOCAL_KEYS = ['my_wz_scores', 'my_ppc_scores', 'my_wz_today_samples', 'my_wz_last_sync'];
+// 每个账号私有的本地键：换号时必须清掉（分数 + 库街区 uid + 同步快照）
+const SCORE_LOCAL_KEYS = [
+    'my_wz_scores', 'my_ppc_scores', 'my_wz_today_samples', 'my_wz_last_sync',
+    'huaxu_role_id', 'huaxu_role_server', 'huaxu_role_name'
+];
 const AUTH_PLAYER_ID_KEY = 'huaxu_auth_player_id';
 const AUTH_PLAYER_NAME_KEY = 'huaxu_auth_player_name';
 
@@ -20,11 +24,14 @@ const STORAGE_KEYS = {
     wz_scores: 'my_wz_scores',
     ppc_scores: 'my_ppc_scores',
     kuro_token: 'kurobbs_token',
-    kuro_phone: 'kurobbs_phone'
+    kuro_phone: 'kurobbs_phone',
+    role_id: 'huaxu_role_id',
+    role_server: 'huaxu_role_server',
+    role_name: 'huaxu_role_name'
 };
 
 // 纯字符串字段（非 JSON 结构），云端存取不做 JSON 包装
-const STRING_KEYS = new Set(['kuro_token', 'kuro_phone']);
+const STRING_KEYS = new Set(['kuro_token', 'kuro_phone', 'role_id', 'role_server', 'role_name']);
 
 // 登录自动推送排除库街区绑定（绑定归属由主动绑定动作决定，防止换账号串号）
 const PUSH_EXCLUDE = new Set(['kuro_token', 'kuro_phone']);
@@ -208,6 +215,29 @@ export const auth = {
         localStorage.removeItem(AUTH_PLAYER_NAME_KEY);
         // 待上传队列不能跨账号带走：登出即清，避免把上一个账号的改动补传到新账号
         localStorage.removeItem('huaxu_scores_pending');
+    },
+
+    // 把库街区 uid 落到云端账号下：换设备登录也能直接用，不必重新同步一次
+    saveRole(roleId, serverId, roleName) {
+        const rid = roleId == null ? '' : String(roleId);
+        if (!rid) return;
+        localStorage.setItem(STORAGE_KEYS.role_id, rid);
+        if (serverId) localStorage.setItem(STORAGE_KEYS.role_server, String(serverId));
+        if (roleName) localStorage.setItem(STORAGE_KEYS.role_name, String(roleName));
+        if (!this.isLoggedIn()) return;
+        this.syncToCloud('role_id', rid);
+        if (serverId) this.syncToCloud('role_server', String(serverId));
+        if (roleName) this.syncToCloud('role_name', String(roleName));
+    },
+
+    // 本机缓存的 uid（登录拉云端、或本机同步过库街区都会有）
+    getRole() {
+        const rid = localStorage.getItem(STORAGE_KEYS.role_id);
+        return rid ? {
+            roleId: rid,
+            serverId: localStorage.getItem(STORAGE_KEYS.role_server) || '',
+            roleName: localStorage.getItem(STORAGE_KEYS.role_name) || ''
+        } : null;
     },
 
     // 账号切换时隔离本地分数：上一个人的历史不能带进新账号

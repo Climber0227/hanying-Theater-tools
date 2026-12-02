@@ -1187,6 +1187,8 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
                 challengeTimes: ((area || {}).areaInfo || {}).totalChallengeTimes || 0
             })) === true;
             if (saved) {
+                // uid 落到云端账号下：换设备登录不用再同步一次库街区
+                auth.saveRole(selRole.roleId, selRole.serverId || '1000', selRole.roleName);
                 // 真正写入本周记录才记录同步时间并提示成功（周信息未就绪时不节流，下次可再自动同步）
                 localStorage.setItem(KURO_AUTO_SYNC_KEY, String(Date.now()));
                 if (!auto) setMsg('已同步并保存本周分数');
@@ -2213,7 +2215,7 @@ export default function MinePage() {
                 <WzScoreSection
                     zones={wzZones}
                     syncStamp={syncStamp}
-                    roleId={(syncData && syncData.roleId) || (user && user.id) || null}
+                    roleId={(syncData && syncData.roleId) || (auth.getRole() || {}).roleId || (user && user.id) || null}
                     onChanged={() => setWeekSaved(getScores(WZ_SCORE_KEY).some(s => String(s.week) === String(wzWeek)))}
                 />
                 <PpcScoreSection bosses={ppcBosses} currentWeek={ppcWeek} syncStamp={syncStamp} />
