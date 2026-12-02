@@ -64,9 +64,29 @@ const warnCount = await authed.locator('.score-total-rank.warn, .score-cell-rank
 const warnText = await authed.locator('.score-total-rank.warn').first().textContent().catch(() => '');
 const offText = await authed.locator('.score-total-rank.off').first().textContent().catch(() => '');
 
+const chipB = await authed.locator('.score-store').first().textContent().catch(() => '');
+
+// ---------- C) 待上传状态 ----------
+const pending = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+watch(pending);
+await pending.route('**/api/user-data**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloudPayload) }));
+await pending.addInitScript(roleId => {
+    localStorage.clear();
+    localStorage.setItem('huaxu_auth_token', 'test-token');
+    localStorage.setItem('huaxu_auth_player_id', '13800138000');
+    localStorage.setItem('huaxu_auth_player_name', '测试账号');
+    localStorage.setItem('my_wz_last_sync', JSON.stringify({ roleId, serverId: '1000', at: Date.now() }));
+    localStorage.setItem('my_wz_rebuild_at', String(Date.now()));
+    localStorage.setItem('huaxu_scores_pending', JSON.stringify(['wz']));
+}, ROLE_ID);
+await pending.goto(URL, { waitUntil: 'domcontentloaded' });
+await pending.waitForTimeout(2500);
+const chipC = await pending.locator('.score-store').first().textContent().catch(() => '');
+
 console.log(JSON.stringify({
     anon: { 只读提示: anonLock, 提示文本: anonLockText, 表格行数: anonRows },
-    authed: { 表格行数: rowsB, 未进前100数: warnCount, 标记文本: warnText, 占位文本: offText },
+    authed: { 表格行数: rowsB, 未进前100数: warnCount, 标记文本: warnText, 占位文本: offText, 归属: chipB },
+    pending: { 归属: chipC },
     errors: errors.slice(0, 5)
 }, null, 2));
 

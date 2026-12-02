@@ -2783,6 +2783,8 @@
 }
 
 /* 记录归属提示：云端已同步 / 待上传 / 仅本地 */
+/* 夹在标题与右侧按钮之间：把右侧按钮推到最右，chip 紧贴标题 */
+.mine-section-header .score-store { margin-right: auto; }
 .score-store {
     display: inline-block;
     margin-left: 8px;
