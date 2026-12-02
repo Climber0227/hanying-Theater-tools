@@ -143,5 +143,6 @@ export async function syncHistoryRanks(roleId) {
     }
 
     const all = next.length ? writeScores('wz', next) : local;
-    return { checked: weeks.length + missing, added, updated, missing, weeks: all.length };
+    // weeks = 本地保留周数；mirrorWeeks = 镜像库覆盖的周数（页面上报「库里共 N 周」用这个）
+    return { checked: weeks.length + missing, added, updated, missing, weeks: all.length, mirrorWeeks: coverage.length };
 }

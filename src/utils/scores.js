@@ -6,7 +6,7 @@ export const SCORE_KINDS = {
     ppc: { storageKey: 'my_ppc_scores', cloudKey: 'ppc_scores', label: '幻痛', max: 20 }
 };
 
-export const MAX_KEEP = 100; // 本地最多保留周数（与官方历史保留量对齐）；展示仍按 20，多的留作缓冲
+export const MAX_KEEP = 120; // 本地最多保留周数（镜像库覆盖 488→最新周，约 120 周）；展示仍按 20 行，多的留作缓冲
 
 export function toWeek(v) {
     const n = Number(v);

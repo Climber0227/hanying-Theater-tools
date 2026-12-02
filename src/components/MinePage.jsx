@@ -372,7 +372,9 @@ function ScoreTable({ rows, columns, renderCell, onDelete, groupCol, onTeam, ren
                             )}
                             <td className="score-week-cell">
                                 第{s.weekTo && String(s.weekTo) !== String(s.week) ? `${s.weekTo}–${s.week}` : s.week}周
-                                <span className="score-week-range">{weekRangeLabel(s.timestamp)}</span>
+                                {s.count > 1 ? null : (
+                                    <span className="score-week-range">{weekRangeLabel(s.timestamp)}</span>
+                                )}
                             </td>
                             {renderCell(s)}
                             <td className="score-total">
@@ -665,7 +667,7 @@ function WzScoreSection({ zones, syncStamp, onChanged, roleId }) {
             if (res.missing) bits.push(`${res.missing} 周未上榜（没进该段位前100）`);
             setRankSync({
                 state: 'done',
-                msg: `已核对 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，库里共 ${res.weeks} 周记录`
+                msg: `已核对 ${res.checked} 周${bits.length ? `：${bits.join('，')}` : ''}，镜像库共 ${res.mirrorWeeks || res.weeks} 周`
             });
         } catch (e) {
             const msg = e && e.message === '榜单库未初始化'
