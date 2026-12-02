@@ -1,0 +1,32 @@
+name: wz-snapshot
+
+on:
+  schedule:
+    # 每天 18:30（Asia/Shanghai = 10:30Z）拉一次各玩家的库街区战区分数
+    # 战区周日 18:00 结算，所以周日这一次正好落在关榜之后 → 服务端按 week_finish 锁定成最终分
+    - cron: '30 10 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 默认分支是 main（旧版原生），脚本都在 refactor-react 上：
+          # 固定检出该分支，schedule / 手动触发都不会跑到不存在的脚本
+          ref: refactor-react
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Pull kuro scores and store snapshots
+        env:
+          # 与 Vercel 环境变量 CRON_SECRET 一致（同一份 secret 复用给 /api/trends 与 /api/wz-scores）
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE: https://jiatenghui.icu
+          LIMIT: '200'
+          THROTTLE: '0.8'
+        run: python scripts/wz_snapshot_pull.py
