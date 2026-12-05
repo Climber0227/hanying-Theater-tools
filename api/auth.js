@@ -410,7 +410,8 @@ module.exports = async function handler(req, res) {
             if (sorted.length < 2) {
                 return res.status(200).json({ status: 'success', data: { merged: 0, target: sorted[0] ? sorted[0].playerId : null } });
             }
-            const target = sorted[0].playerId;
+            const want = String((req.body && req.body.target) || '').trim();
+            const target = (want && sorted.some(r => r.playerId === want)) ? want : sorted[0].playerId;
             let merged = 0;
             const from = [];
             for (const acc of sorted.slice(1)) {
