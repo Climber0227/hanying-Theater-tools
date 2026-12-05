@@ -1266,7 +1266,8 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
                 changeToken('');
             }
             if (!auto) setMsg(e.message);
-            return false;
+            // 把失败原因带回给调用方（顶部按钮要显示同一句，而不是笼统的「未就绪」）
+            return { ok: false, error: e.message };
         }
     };
     // 对外暴露同步能力（引导块/卡片"同步分数"按钮调用）
@@ -1801,7 +1802,6 @@ function WeekScoreCard({ area, ppc, roleId, serverId, trend, showTrendBtn, showS
     const [activeStage, setActiveStage] = useState(null);
     const [compareStage, setCompareStage] = useState(null);
     const [showTrend, setShowTrend] = useState(false);
-    if (!area && !ppc) return null;
     const areaInfo = (area || {}).areaInfo || {};
     const ppcInfo = ((ppc || {}).prisonerCage) || {};
     const areaEv = evaluateWzScore(areaInfo.totalPoint || 0);
@@ -1810,8 +1810,12 @@ function WeekScoreCard({ area, ppc, roleId, serverId, trend, showTrendBtn, showS
     // 数字就位动画：总分/挑战次数从 0 滚动到最终值（仪表盘就位感）
     const areaTotal = useCountUp(areaInfo.totalPoint || 0);
     const areaTimes = useCountUp(areaInfo.totalChallengeTimes || 0);
-    const ppcTotal = useCountUp(ppcInfo.totalPoint || 0);
+    // 幻痛总分：接口偶尔不返回 totalPoint，用各 boss 分数求和兜底
+    const ppcSum = ((ppcInfo.bossFightInfoList) || []).reduce((n, b) => n + (b.totalPoint || 0), 0);
+    const ppcTotal = useCountUp(ppcInfo.totalPoint || ppcSum);
     const ppcTimes = useCountUp(ppcInfo.totalChallengeTimes || 0);
+    // 早退必须放在所有 hook 之后，否则登录后数据到达会让 hook 数量变化（React #310）
+    if (!area && !ppc) return null;
 
     return (
         <div className="mine-section week-score-card">
@@ -2134,7 +2138,9 @@ export default function MinePage() {
             const { totalRank, totalDiff, diff } = res;
 
             // 写盘走「读-合并-写」：不会因为并发的补齐/重算 effect 抢快照而丢周
-            const myRoleId = selRole ? String(selRole.roleId) : '';
+            const myRoleId = String(
+                (data && data.roleId) || (auth.getRole() || {}).roleId || ''
+            );
             writeScores('wz', [{
                 week: wzWeek,
                 diff,
@@ -2152,7 +2158,7 @@ export default function MinePage() {
             // 每周快照入库：这一周结算前会反复更新，结算后服务端锁定只读
             pushWeekSnapshot({
                 week: wzWeek, diff, zones: zoneScores, total, roleId: myRoleId
-            }, (accountInfo && accountInfo.roleName) || (selRole && selRole.roleName) || '');
+            }, (auth.getRole() || {}).roleName || '');
 
             // 本周按时采样（换周清理；挑战次数或分数变化都记点——挑战×分数图表的数据源）
             try {
@@ -2257,8 +2263,20 @@ export default function MinePage() {
             setGuideMsg('库街区绑定还在恢复中，请稍等几秒再点一次');
             return;
         }
-        setGuideMsg('');
-        syncScoreRef.current();
+        // 点了必须有反馈：按钮旁边立刻出「同步中」，结果出来再替换成结论
+        setGuideMsg('正在同步库街区分数…');
+        Promise.resolve()
+            .then(() => syncScoreRef.current())
+            .then(saved => {
+                setGuideMsg(saved === true
+                    ? '已同步：本周分数已保存到历史记录'
+                    : (saved && saved.error
+                        ? `同步失败：${saved.error}`
+                        : '同步完成，但本周周信息还没就绪，稍后再点一次'));
+            })
+            .catch(e => {
+                setGuideMsg((e && e.message) ? `同步失败：${e.message}` : '同步失败，稍后再试');
+            });
     };
     const removeFollow = id => {
         const next = follows.filter(f => String(f.id) !== String(id));
