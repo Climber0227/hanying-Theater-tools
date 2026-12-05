@@ -141,7 +141,7 @@ function OnboardStrip({ loggedIn, kuroBound, authReady, phone }) {
             <span className="mo-dot" />
             <span className="mo-text">
                 {phone
-                    ? `库街区绑定已失效（换过账号）：点右上角「补绑库街区」，用 ${maskPhone(phone)} 收一次验证码即可恢复。`
+                    ? `库街区绑定已失效（换过账号或登录过期）：点右上角「补绑库街区」，用 ${maskPhone(phone)} 收一次验证码即可恢复。`
                     : '库街区还没绑定：点右上角「补绑库街区」，用手机号重新登录一次即可自动完成绑定。'}
             </span>
         </div>
