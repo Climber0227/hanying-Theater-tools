@@ -2284,7 +2284,7 @@ export default function MinePage() {
             </div>
 
             <OnboardStrip
-                phone={kuroPhone}
+                phone={getKuroPhone()}
                 loggedIn={!!user}
                 kuroBound={kuroBound}
                 authReady={authReady}
