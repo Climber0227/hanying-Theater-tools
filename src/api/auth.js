@@ -314,6 +314,8 @@ export const auth = {
             // 云端拉到的库街区绑定归属当前登录账号
             if (cloudKey === 'kuro_token' && this.playerId) {
                 localStorage.setItem('kurobbs_bound_user', this.playerId);
+                // 通知界面：绑定可能刚被云端恢复（换账号/换设备），要重算「已绑定/未绑定」
+                try { window.dispatchEvent(new CustomEvent('huaxu-kuro-bound')); } catch { /* 忽略 */ }
             }
         });
         this._maybeSplitScores();

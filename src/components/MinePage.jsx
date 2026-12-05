@@ -134,12 +134,16 @@ function maskPhone(p) {
 }
 
 // 顶部一条提示：只在已登录但库街区还没绑定时出现，告诉用户为什么需要重登一次
-function OnboardStrip({ loggedIn, kuroBound, authReady }) {
+function OnboardStrip({ loggedIn, kuroBound, authReady, phone }) {
     if (!authReady || !loggedIn || kuroBound) return null;
     return (
         <div className="mine-onboard">
             <span className="mo-dot" />
-            <span className="mo-text">库街区还没绑定：点右上角「补绑库街区」，用手机号重新登录一次即可自动完成绑定。</span>
+            <span className="mo-text">
+                {phone
+                    ? `库街区绑定已失效（换过账号）：点右上角「补绑库街区」，用 ${maskPhone(phone)} 收一次验证码即可恢复。`
+                    : '库街区还没绑定：点右上角「补绑库街区」，用手机号重新登录一次即可自动完成绑定。'}
+            </span>
         </div>
     );
 }
@@ -1122,6 +1126,21 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
         onBoundChange && onBoundChange(!!t);
     };
 
+    // 云端把绑定恢复回来时（换账号/换设备），把本地状态补齐
+    useEffect(() => {
+        const onBound = () => {
+            const t = getKuroToken();
+            if (!t || t === token) return;
+            changeToken(t);
+            const p = getKuroPhone();
+            if (p) { setPhone(p); setBoundPhone(p); }
+            setMsg('');
+        };
+        window.addEventListener('huaxu-kuro-bound', onBound);
+        return () => window.removeEventListener('huaxu-kuro-bound', onBound);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token]);
+
     // 登录状态变化：
     // 0. 退出账号：清除有归属的设备绑定（重新登录原账号会从云端恢复）
     // 1. 本地绑定属于其他账号 → 清除（防串号）
@@ -1143,14 +1162,12 @@ function KuroBlock({ onSyncData, onBoundChange, authReady, authTick, syncRef }) 
             return;
         }
         if (localToken && curUser && boundUser && boundUser !== curUser) {
-            // 设备绑定属于其他账号：作废
+            // 设备上的绑定归属另一个网站账号：token 先作废，但手机号留着当线索
+            // 服务端登录时会按库街区手机号把两个账号的数据合并，云端会再把 token 发回来
             clearKuroToken();
-            clearKuroPhone();
             localStorage.removeItem('kurobbs_bound_user');
-            setPhone('');
-            setBoundPhone('');
             changeToken('');
-            setMsg('该设备的库街区绑定属于其他账号，已清除，请重新绑定');
+            setMsg('已切换到当前账号，正在从云端恢复库街区绑定…');
             return;
         }
         if (curUser && localToken && localPhone) {
@@ -2076,6 +2093,13 @@ export default function MinePage() {
     const [authReady, setAuthReady] = useState(false);
     const [authTick, setAuthTick] = useState(0);
     const [kuroBound, setKuroBound] = useState(!!getKuroToken());
+
+    // 云端恢复/清除绑定时同步顶部的「已绑定/未绑定」状态
+    useEffect(() => {
+        const onBound = () => setKuroBound(!!getKuroToken());
+        window.addEventListener('huaxu-kuro-bound', onBound);
+        return () => window.removeEventListener('huaxu-kuro-bound', onBound);
+    }, []);
     const [weekSaved, setWeekSaved] = useState(false);
 
     // 同步即保存：库街区同步成功后直接写入本周记录（本地 + 云端）
@@ -2260,6 +2284,7 @@ export default function MinePage() {
             </div>
 
             <OnboardStrip
+                phone={kuroPhone}
                 loggedIn={!!user}
                 kuroBound={kuroBound}
                 authReady={authReady}
