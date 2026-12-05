@@ -414,7 +414,8 @@ module.exports = async function handler(req, res) {
             const target = (want && sorted.some(r => r.playerId === want)) ? want : sorted[0].playerId;
             let merged = 0;
             const from = [];
-            for (const acc of sorted.slice(1)) {
+            for (const acc of sorted) {
+                if (acc.playerId === target) continue;
                 const r = await mergeUserData(acc.playerId, target);
                 merged += r.merged;
                 from.push(acc.playerId);
