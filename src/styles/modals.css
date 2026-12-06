@@ -1041,7 +1041,7 @@
 }
 .mech-stats-row {
     display: grid;
-    grid-template-columns: 96px 104px 52px minmax(120px, 1fr) 62px;
+    grid-template-columns: 104px 100px 46px minmax(96px, 1fr) 92px 62px;
     align-items: center;
     gap: 10px;
     padding: 7px 12px;
@@ -1101,6 +1101,24 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
+.mech-stats-tag {
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(176, 122, 18, .12);
+    color: #8c6210;
+    font-size: var(--fs-10);
+    font-style: normal;
+    font-weight: 500;
+    vertical-align: 1px;
+}
+.mech-stats-src-col {
+    color: var(--text-3);
+    font-size: var(--fs-11);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .mech-stats-empty {
     padding: 28px 12px;
     text-align: center;
@@ -1115,11 +1133,13 @@
 }
 @media (max-width: 720px) {
     .mech-stats-row {
-        grid-template-columns: 84px 78px 40px minmax(60px, 1fr);
+        grid-template-columns: 88px 72px 38px minmax(54px, 1fr);
         gap: 8px;
         padding: 7px 10px;
     }
+    .mech-stats-src-col,
     .mech-stats-week,
+    .mech-stats-head span:nth-last-child(2),
     .mech-stats-head span:last-child {
         display: none;
     }
