@@ -9,7 +9,9 @@
  *   - 同一「环境|机制」只保留最高的那一条，并记录周号 / 玩家 / 阵容
  *   - 只统计传奇（难度 16）档：熵钟异数只在 16/15 出现，且 16 档分数上限最高
  *
- * 用法：node scripts/build-wz-zone-best.mjs [--raw-dir tmp/wz-best]
+ * 用法：
+ *   node scripts/build-wz-zone-best.mjs                      # 全量重建（raw 目录需覆盖所有周）
+ *   node scripts/build-wz-zone-best.mjs --merge              # 增量：在已有结果上只更新新高分
  */
 import fs from 'fs';
 import path from 'path';
@@ -19,6 +21,7 @@ const rawDir = (() => {
     const i = args.indexOf('--raw-dir');
     return i >= 0 && args[i + 1] ? args[i + 1] : 'tmp/wz-best';
 })();
+const MERGE = args.includes('--merge');
 const OUT = 'public/data/wz-zone-best.json';
 
 const mechOf = (desc) => {
@@ -42,6 +45,22 @@ const seen = new Map();
 let weeks = 0;
 let skipped = 0;
 
+// 增量模式：先把已有结果当作基线
+const coveredWeeks = new Set();
+if (MERGE && fs.existsSync(OUT)) {
+    try {
+        const prev = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+        for (const row of prev.list || []) {
+            best.set(`${row.env}|${row.mech}`, { ...row, samples: row.samples || 0 });
+            seen.set(`${row.env}|${row.mech}`, 0);
+        }
+        for (const w of prev.weekList || []) coveredWeeks.add(w);
+        console.log(`基线：${best.size} 个组合，已覆盖 ${coveredWeeks.size} 周`);
+    } catch (e) {
+        console.warn(`已有结果读取失败（忽略）：${e.message}`);
+    }
+}
+
 for (const f of files) {
     const week = parseInt(f.replace('.json', ''), 10);
     let json;
@@ -57,6 +76,8 @@ for (const f of files) {
         continue;
     }
     weeks++;
+    const isNewWeek = !coveredWeeks.has(week);
+    coveredWeeks.add(week);
     const zones = data.warzone.area.zones;
     const byId = new Map(zones.map(z => [z.id, z]));
     const entropy = zones.find(z => z.name === '熵钟异数');
@@ -73,7 +94,7 @@ for (const f of files) {
             const mech = mechOf(meta.description);
             if (!env || !mech) continue;
             const key = `${env}|${mech}`;
-            seen.set(key, (seen.get(key) || 0) + 1);
+            if (isNewWeek) seen.set(key, (seen.get(key) || 0) + 1);
             const prev = best.get(key);
             if (!prev || entry.score > prev.score) {
                 best.set(key, {
@@ -91,6 +112,7 @@ for (const f of files) {
     }
 }
 
+const weekList = [...coveredWeeks].sort((a, b) => a - b);
 const list = [...best.values()]
     .map(r => ({ ...r, samples: seen.get(`${r.env}|${r.mech}`) || 0 }))
     .sort((a, b) => b.score - a.score);
@@ -99,8 +121,9 @@ const payload = {
     generated: new Date().toISOString(),
     tier: 16,
     tierLabel: '传奇 (80-120)',
-    weeks: weeks ? `${parseInt(files[0], 10)}–${parseInt(files[files.length - 1], 10)}` : '',
-    weekCount: weeks,
+    weeks: weekList.length ? `${weekList[0]}–${weekList[weekList.length - 1]}` : '',
+    weekCount: weekList.length,
+    weekList,
     unit: '某玩家某周某区的单区分数',
     list,
 };
