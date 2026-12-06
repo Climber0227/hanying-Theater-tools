@@ -99,32 +99,6 @@ export default function MechStatsModal({ onClose }) {
     const [zoneSel, setZoneSel] = useState('all');
     const [mechSel, setMechSel] = useState('all');
     const [sortDir, setSortDir] = useState('desc'); // desc = 次数多→少，asc = 少→多
-    const [mode, setMode] = useState('count'); // count = 出现次数，best = 历史最高分
-    const [best, setBest] = useState(null); // { payload, error }
-
-    useEffect(() => {
-        if (mode !== 'best' || best) return;
-        let alive = true;
-        fetch('/data/wz-zone-best.json?v=1', { cache: 'no-store' })
-            .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-            .then(j => { if (alive) setBest({ payload: j, error: '' }); })
-            .catch(e => { if (alive) setBest({ payload: null, error: e.message }); });
-        return () => { alive = false; };
-    }, [mode, best]);
-
-    const bestRows = best?.payload?.list || [];
-    const bestZoneOptions = useMemo(() => [...new Set(bestRows.map(r => r.env))].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')), [bestRows]);
-    const bestMechOptions = useMemo(() => [...new Set(bestRows.map(r => r.mech))].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')), [bestRows]);
-    const bestView = useMemo(() => bestRows.filter(r => {
-        if (zoneSel !== 'all' && r.env !== zoneSel) return false;
-        if (mechSel !== 'all' && r.mech !== mechSel) return false;
-        return true;
-    }), [bestRows, zoneSel, mechSel]);
-    const bestSorted = useMemo(() => {
-        const list = [...bestView];
-        list.sort((a, b) => (sortDir === 'asc' ? a.score - b.score : b.score - a.score));
-        return list;
-    }, [bestView, sortDir]);
 
     // 本周 = 数据里的最新一期（当前进行中的周）
     const currentWeek = weeks.length ? weeks[weeks.length - 1] : null;
@@ -186,12 +160,6 @@ export default function MechStatsModal({ onClose }) {
             wide
         >
             <div className="mech-stats">
-                <div className="mech-stats-mode">
-                    <span className="mech-stats-mode-label">看什么</span>
-                    <button className={'mech-stats-chip' + (mode === 'count' ? ' active' : '')} onClick={() => setMode('count')}>出现次数</button>
-                    <button className={'mech-stats-chip' + (mode === 'best' ? ' active' : '')} onClick={() => setMode('best')}>历史最高分</button>
-                </div>
-                {mode === 'count' && (
                 <div className="mech-stats-controls">
                     <div className="mech-stats-presets">
                         {PRESETS.map(p => (
@@ -222,29 +190,26 @@ export default function MechStatsModal({ onClose }) {
                         </div>
                     )}
                 </div>
-                )}
 
                 <div className="mech-stats-filters">
-                    {mode === 'count' && (
-                        <button
-                            className={'mech-stats-chip' + (onlyNow ? ' active' : '')}
-                            onClick={() => setOnlyNow(v => !v)}
-                            title={'只看第 ' + (currentWeek ? currentWeek.w : '-') + ' 周出现的组合'}
-                        >
-                            只看本周（第{currentWeek ? currentWeek.w : '-'}周）
-                        </button>
-                    )}
+                    <button
+                        className={`mech-stats-chip${onlyNow ? ' active' : ''}`}
+                        onClick={() => setOnlyNow(v => !v)}
+                        title={`只看第 ${currentWeek ? currentWeek.w : '-'} 周出现的组合`}
+                    >
+                        只看本周（第{currentWeek ? currentWeek.w : '-'}周）
+                    </button>
                     <select className="mech-stats-select" value={zoneSel} onChange={e => setZoneSel(e.target.value)} aria-label="按区筛选">
                         <option value="all">全部区</option>
-                        {(mode === 'best' ? bestZoneOptions : zoneOptions).map(z => <option key={z} value={z}>{z}</option>)}
+                        {zoneOptions.map(z => <option key={z} value={z}>{z}</option>)}
                     </select>
                     <select className="mech-stats-select" value={mechSel} onChange={e => setMechSel(e.target.value)} aria-label="按机制筛选">
                         <option value="all">全部机制</option>
-                        {(mode === 'best' ? bestMechOptions : mechOptions).map(m => <option key={m} value={m}>{m}</option>)}
+                        {mechOptions.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                     <select className="mech-stats-select" value={sortDir} onChange={e => setSortDir(e.target.value)} aria-label="排序方式">
-                        <option value="desc">{mode === 'best' ? '分数 ↓（高到低）' : '次数 ↓（多到少）'}</option>
-                        <option value="asc">{mode === 'best' ? '分数 ↑（低到高）' : '次数 ↑（少到多）'}</option>
+                        <option value="desc">次数 ↓（多到少）</option>
+                        <option value="asc">次数 ↑（少到多）</option>
                     </select>
                     {(onlyNow || zoneSel !== 'all' || mechSel !== 'all') && (
                         <button
@@ -256,14 +221,11 @@ export default function MechStatsModal({ onClose }) {
                     )}
                 </div>
 
-                {mode === 'count' && error && <div className="mech-stats-empty">统计文件加载失败：{error}</div>}
-                {mode === 'count' && !error && !payload && <div className="mech-stats-empty">正在加载统计数据…</div>}
-                {mode === 'count' && !error && payload && !stats.list.length && <div className="mech-stats-empty">该区间没有数据</div>}
-                {mode === 'best' && best?.error && <div className="mech-stats-empty">最高分数据加载失败：{best.error}</div>}
-                {mode === 'best' && !best && <div className="mech-stats-empty">正在加载最高分数据…</div>}
-                {mode === 'best' && best?.payload && !bestRows.length && <div className="mech-stats-empty">没有最高分数据</div>}
+                {error && <div className="mech-stats-empty">统计文件加载失败：{error}</div>}
+                {!error && !payload && <div className="mech-stats-empty">正在加载统计数据…</div>}
+                {!error && payload && !stats.list.length && <div className="mech-stats-empty">该区间没有数据</div>}
 
-                {mode === 'count' && !error && stats.list.length > 0 && (
+                {!error && stats.list.length > 0 && (
                     <>
                         <div className="mech-stats-summary">
                             共 <b>{stats.list.length}</b> 种组合 · 计数 <b>{stats.samples}</b> 次 · 覆盖 <b>{stats.periods}</b> 期（每期 4 条：2 个独立区 + 熵钟异数内 2 个）
@@ -304,41 +266,6 @@ export default function MechStatsModal({ onClose }) {
                             ))}
                         </div>
                         {!view.length && <div className="mech-stats-empty">当前筛选下没有组合</div>}
-                    </>
-                )}
-
-                {mode === 'best' && best?.payload && bestRows.length > 0 && (
-                    <>
-                        <div className="mech-stats-summary">
-                            共 <b>{bestRows.length}</b> 个组合 · 覆盖 <b>{best.payload.weeks}</b> 周（{best.payload.weekCount} 期）· {best.payload.tierLabel}
-                            {(zoneSel !== 'all' || mechSel !== 'all') && (
-                                <span className="mech-stats-filtered"> · 当前筛选 <b>{bestView.length}</b> 个</span>
-                            )}
-                        </div>
-                        <div className="mech-stats-table mech-stats-table-best">
-                            <div className="mech-stats-row mech-stats-head">
-                                <span>区 / 环境</span>
-                                <span>机制</span>
-                                <span>最高分</span>
-                                <span className="mech-best-week-col">周次</span>
-                                <span className="mech-best-player-col">玩家（阵容）</span>
-                            </div>
-                            {bestSorted.map(r => (
-                                <div className="mech-stats-row" key={r.env + '-' + r.mech}>
-                                    <span className="mech-stats-zone">
-                                        {r.env}
-                                        {r.src === 'entropy' && <em className="mech-stats-now">熵钟</em>}
-                                    </span>
-                                    <span className="mech-stats-mech">{r.mech}</span>
-                                    <span className="mech-stats-best-score">{r.score.toLocaleString('en-US')}</span>
-                                    <span className="mech-best-week">第{r.week}周</span>
-                                    <span className="mech-best-player-col">
-                                        {r.player}
-                                        <em className="mech-best-team">{(r.team || []).map(t => t.name).join(' / ')}</em>
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
                     </>
                 )}
             </div>
