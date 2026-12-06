@@ -50,11 +50,20 @@ jobs:
       - name: 生成 wz-mech-weeks.json
         run: node scripts/build-wz-mech-weeks.mjs
 
+      - name: 抓取最近两周的传奇档 top100（用于历史最高分，上一周会重抓以拿到结算后的最终分）
+        run: |
+          LAST=$(node -e "const d=require('./public/data/wz-zone-best.json');process.stdout.write(String(Math.max(...d.weekList)))")
+          echo "最高分数据最新周 = $LAST"
+          python scripts/wz_env_fetch.py --from $((LAST-1)) --out tmp/wz-best
+
+      - name: 增量更新 wz-zone-best.json（只刷新新高分）
+        run: node scripts/build-wz-zone-best.mjs --merge --raw-dir tmp/wz-best
+
       - name: 提交并推送
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add public/data/wz-env.json public/data/wz-mech-weeks.json
+          git add public/data/wz-env.json public/data/wz-mech-weeks.json public/data/wz-zone-best.json
           if git diff --cached --quiet; then
             echo '数据无变化，跳过提交'
             exit 0
