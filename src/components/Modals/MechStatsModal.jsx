@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { weekWindow } from '../../utils/weekWindow.js';
+import { mergeMechWeeks } from '../../utils/envLive.js';
 
 /**
  * 区 × 机制 出现次数统计
@@ -24,8 +25,8 @@ const PRESETS = [
     { key: 'custom', label: '自定义' },
 ];
 
-export default function MechStatsModal({ onClose }) {
-    const [payload, setPayload] = useState(null);
+export default function MechStatsModal({ onClose, live }) {
+    const [rawPayload, setRawPayload] = useState(null);
     const [error, setError] = useState('');
     const [preset, setPreset] = useState('all');
     const [customFrom, setCustomFrom] = useState('');
@@ -37,7 +38,7 @@ export default function MechStatsModal({ onClose }) {
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
             .then(json => {
                 if (!alive) return;
-                setPayload(json);
+                setRawPayload(json);
                 setCustomFrom(String(json.from));
                 setCustomTo(String(json.to));
             })
@@ -45,6 +46,8 @@ export default function MechStatsModal({ onClose }) {
         return () => { alive = false; };
     }, []);
 
+    // 静态数据可能还没跑到本周（工作流每周一重建），用排行榜页手上的实时数据补上
+    const payload = useMemo(() => mergeMechWeeks(rawPayload, live), [rawPayload, live]);
     const weeks = payload ? payload.weeks : [];
     const latest = weeks.length ? weeks[weeks.length - 1].w : 0;
 

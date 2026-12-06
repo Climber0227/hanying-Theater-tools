@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { CHAR_ICONS } from '../../data/charIcons.js';
 import { getImageUrl } from '../../api/config.js';
+import { mergeBestScores } from '../../utils/envLive.js';
 
 /**
  * 最高分统计
@@ -9,8 +10,8 @@ import { getImageUrl } from '../../api/config.js';
  * 每个「环境 × 机制」在 488 周以来的单区最高分，附周次 / 玩家 / 阵容。
  * 熵钟异数按 environment 下标拆成两个环境分别计数，不与同名普通区合并。
  */
-export default function BestScoreModal({ onClose, onJumpWeek }) {
-    const [payload, setPayload] = useState(null);
+export default function BestScoreModal({ onClose, onJumpWeek, live }) {
+    const [rawPayload, setRawPayload] = useState(null);
     const [error, setError] = useState('');
     const [zoneSel, setZoneSel] = useState('all');
     const [mechSel, setMechSel] = useState('all');
@@ -21,11 +22,12 @@ export default function BestScoreModal({ onClose, onJumpWeek }) {
         let alive = true;
         fetch('/data/wz-zone-best.json?v=1', { cache: 'no-store' })
             .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-            .then(j => { if (alive) setPayload(j); })
+            .then(j => { if (alive) setRawPayload(j); })
             .catch(e => { if (alive) setError(e.message); });
         return () => { alive = false; };
     }, []);
 
+    const payload = useMemo(() => mergeBestScores(rawPayload, live), [rawPayload, live]);
     const rows = payload?.list || [];
 
     const zoneOptions = useMemo(

@@ -4,6 +4,7 @@ import useMediaQuery, { MOBILE_QUERY } from '../../hooks/useMediaQuery.js';
 import { weekWindow } from '../../utils/weekWindow.js';
 import { CHAR_ICONS } from '../../data/charIcons.js';
 import { getImageUrl } from '../../api/config.js';
+import { mergeCurve } from '../../utils/envLive.js';
 
 // 最高分用暖色，和蓝色均值拉开距离（灰蓝色太接近，看着像同一条线的两种深浅）
 const MAX_COLOR = '#b07a12';
@@ -57,9 +58,9 @@ function Line({ pts, color, width, dash }) {
     );
 }
 
-export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
+export default function EnvCurveModal({ onClose, initialEnv, initialMech, live }) {
     const narrow = useMediaQuery(MOBILE_QUERY);
-    const [payload, setPayload] = useState(null);
+    const [rawPayload, setRawPayload] = useState(null);
     const [error, setError] = useState('');
     const [env, setEnv] = useState(initialEnv || '');
     const [mech, setMech] = useState(initialMech || '');
@@ -79,10 +80,13 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
         let alive = true;
         fetch('/data/wz-env-curve.json?v=1', { cache: 'no-store' })
             .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-            .then(j => { if (alive) setPayload(j); })
+            .then(j => { if (alive) setRawPayload(j); })
             .catch(e => { if (alive) setError(e.message); });
         return () => { alive = false; };
     }, []);
+
+    // 静态数据可能还没跑到本周，用排行榜页的实时数据补上（见 utils/envLive.js）
+    const payload = useMemo(() => mergeCurve(rawPayload, live), [rawPayload, live]);
 
     // 组合按数据点数降序：默认打开就是曲线最完整的那一组
     const combos = useMemo(() => {

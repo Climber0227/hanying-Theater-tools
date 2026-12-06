@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { useRankings } from '../../hooks/useRankings.js';
 import useMediaQuery, { MOBILE_QUERY } from '../../hooks/useMediaQuery.js';
 import { computeTeamMaxScores } from '../../utils/ranking.js';
+import { buildLiveWeek } from '../../utils/envLive.js';
 import { getDifficultyLabel } from '../../api/config.js';
 import RankingControls from './RankingControls.jsx';
 import RankingToolbar from './RankingToolbar.jsx';
@@ -43,6 +44,14 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
 
     // 阵容最高分必须基于全量榜单计算（不受筛选/排序/TOP100 截断影响）
     const teamMax = useMemo(() => computeTeamMaxScores(rankings, zones), [rankings, zones]);
+
+    // 统计弹窗的数据是每周重建的静态 JSON；榜单页本来就拿着当周实时数据，
+    // 这里算一份「这一周」的结果，让弹窗在数据文件更新前也能显示最新一周
+    const liveWeek = useMemo(() => {
+        const wk = Number(week || currentWeek);
+        if (!wk || String(difficulty) !== '16') return null;
+        return buildLiveWeek({ week: wk, zones, rankings });
+    }, [week, currentWeek, zones, rankings, difficulty]);
 
     const activeFilters = useMemo(() => {
         const flags = [];
@@ -246,10 +255,11 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                     <BracketModal rankings={rankings} zones={zones} difficulty={difficulty} onClose={() => setModal(null)} />
                 )}
                 {modal === 'mech' && (
-                    <MechStatsModal onClose={() => setModal(null)} />
+                    <MechStatsModal onClose={() => setModal(null)} live={liveWeek} />
                 )}
                 {modal === 'best' && (
                     <BestScoreModal
+                        live={liveWeek}
                         onClose={() => setModal(null)}
                         onJumpWeek={wk => {
                             setModal(null);
@@ -260,7 +270,7 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                     />
                 )}
                 {modal === 'curve' && (
-                    <EnvCurveModal onClose={() => setModal(null)} />
+                    <EnvCurveModal onClose={() => setModal(null)} live={liveWeek} />
                 )}
                 {modal === 'team' && (
                     <TeamModal rankings={rankings} zones={zones} onClose={() => setModal(null)} />
