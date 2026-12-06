@@ -1460,3 +1460,24 @@
     flex-shrink: 0;
 }
 .mobile-zone-seg .zone-max-tag-sm::before { font-size: 7px; }
+
+/* 周选择器里带了日期，宽度跟着内容走，但别把工具条撑破 */
+.week-select {
+    max-width: 100%;
+}
+@media (max-width: 700px) {
+    /* 周选择器现在带日期，手机上让它和按钮分行，不要挤成一条 */
+    .panel-head {
+        flex-wrap: wrap;
+    }
+    .panel-tools {
+        flex-wrap: wrap;
+        width: 100%;
+        flex-shrink: 1;
+    }
+    .week-select {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+    }
+}
