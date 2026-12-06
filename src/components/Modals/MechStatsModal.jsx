@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
+import { weekWindow } from '../../utils/weekWindow.js';
 
 /**
  * 区 × 机制 出现次数统计
@@ -93,11 +94,11 @@ export default function MechStatsModal({ onClose }) {
         return { list, samples, periods, zoneTotal };
     }, [weeks, from, to]);
 
-    const max = stats.list.length ? stats.list[0].count : 1;
 
     const [onlyNow, setOnlyNow] = useState(false);
     const [zoneSel, setZoneSel] = useState('all');
     const [mechSel, setMechSel] = useState('all');
+    const [sortDir, setSortDir] = useState('desc'); // desc = 次数多→少，asc = 少→多
 
     // 本周 = 数据里的最新一期（当前进行中的周）
     const currentWeek = weeks.length ? weeks[weeks.length - 1] : null;
@@ -127,9 +128,37 @@ export default function MechStatsModal({ onClose }) {
     }), [stats.list, onlyNow, zoneSel, mechSel, nowKeys]);
 
     const filtered = view.length !== stats.list.length;
+    const viewTotal = view.reduce((sum, r) => sum + r.count, 0);
+    const maxView = view.reduce((m, r) => Math.max(m, r.count), 1);
+
+    // 具体日期区间（与页头一致，用 UTC 日期，避免跨时区差一天）
+    const rangeLabel = useMemo(() => {
+        const a = weekWindow(from);
+        const b = weekWindow(to);
+        if (!a || !b) return '';
+        const fmt = ts => {
+            const d = new Date(ts);
+            const p = n => String(n).padStart(2, '0');
+            return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())}`;
+        };
+        return `${fmt(a.start)} — ${fmt(b.finish)}`;
+    }, [from, to]);
+
+    const sortedView = useMemo(() => {
+        const list = [...view];
+        list.sort((a, b) => (sortDir === 'asc' ? a.count - b.count : b.count - a.count)
+            || a.zone.localeCompare(b.zone, 'zh-Hans-CN')
+            || a.mech.localeCompare(b.mech, 'zh-Hans-CN'));
+        return list;
+    }, [view, sortDir]);
 
     return (
-        <Modal title="区 × 机制 统计" sub={payload ? `第 ${from}–${to} 周 · ${stats.periods} 期` : '加载中'} onClose={onClose} wide>
+        <Modal
+            title="区 × 机制 统计"
+            sub={payload ? `第 ${from}–${to} 周 · ${rangeLabel} · ${stats.periods} 期` : '加载中'}
+            onClose={onClose}
+            wide
+        >
             <div className="mech-stats">
                 <div className="mech-stats-controls">
                     <div className="mech-stats-presets">
@@ -178,6 +207,10 @@ export default function MechStatsModal({ onClose }) {
                         <option value="all">全部机制</option>
                         {mechOptions.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
+                    <select className="mech-stats-select" value={sortDir} onChange={e => setSortDir(e.target.value)} aria-label="排序方式">
+                        <option value="desc">次数 ↓（多到少）</option>
+                        <option value="asc">次数 ↑（少到多）</option>
+                    </select>
                     {(onlyNow || zoneSel !== 'all' || mechSel !== 'all') && (
                         <button
                             className="mech-stats-reset"
@@ -196,7 +229,11 @@ export default function MechStatsModal({ onClose }) {
                     <>
                         <div className="mech-stats-summary">
                             共 <b>{stats.list.length}</b> 种组合 · 计数 <b>{stats.samples}</b> 次 · 覆盖 <b>{stats.periods}</b> 期（每期 4 条：2 个独立区 + 熵钟异数内 2 个）
-                            {filtered && <span className="mech-stats-filtered"> · 当前筛选 <b>{view.length}</b> 种</span>}
+                            {filtered && (
+                                <span className="mech-stats-filtered">
+                                    {' '}· 当前筛选 <b>{view.length}</b> 种 · 合计 <b>{viewTotal}</b> 次
+                                </span>
+                            )}
                         </div>
                         <div className="mech-stats-table">
                             <div className="mech-stats-row mech-stats-head">
@@ -207,7 +244,7 @@ export default function MechStatsModal({ onClose }) {
                                 <span className="mech-stats-src-col">来源</span>
                                 <span>最近</span>
                             </div>
-                            {view.map(r => (
+                            {sortedView.map(r => (
                                 <div className="mech-stats-row" key={`${r.zone}-${r.mech}`}>
                                     <span className="mech-stats-zone">
                                         {r.zone}
@@ -216,7 +253,7 @@ export default function MechStatsModal({ onClose }) {
                                     <span className="mech-stats-mech">{r.mech}</span>
                                     <span className="mech-stats-count">{r.count}</span>
                                     <span className="mech-stats-bar-col">
-                                        <i style={{ width: `${Math.max(4, (r.count / max) * 100)}%` }} />
+                                        <i style={{ width: `${Math.max(4, (r.count / maxView) * 100)}%` }} />
                                         <em>{r.rate.toFixed(0)}%</em>
                                     </span>
                                     <span className="mech-stats-src-col">
@@ -229,9 +266,6 @@ export default function MechStatsModal({ onClose }) {
                             ))}
                         </div>
                         {!view.length && <div className="mech-stats-empty">当前筛选下没有组合</div>}
-                        <p className="mech-stats-foot">
-                            计数口径：一条 = 某周某区 + 该区机制，天气词条不参与。熵钟异数本身不计数——它是变异区，里面含两个区（环境），这两个区各自与它的机制配对后直接累加到同名区上（例如 暗影深林 + 困兽犹斗 = 独立区 13 次 + 熵钟内 8 次 = 21 次）。占比 = 次数 ÷ 该区在区间内的总次数。
-                        </p>
                     </>
                 )}
             </div>
