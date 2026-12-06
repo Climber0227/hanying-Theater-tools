@@ -1188,3 +1188,58 @@
         display: none;
     }
 }
+
+/* 环境统计 · 历史最高分模式 */
+.mech-stats-mode {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.mech-stats-mode-label {
+    font-size: var(--fs-11);
+    color: var(--text-3);
+    letter-spacing: 0.04em;
+}
+.mech-stats-table-best .mech-stats-row {
+    grid-template-columns: 104px 100px 112px 62px minmax(120px, 1fr);
+}
+.mech-stats-best-score {
+    color: var(--text);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.mech-best-week,
+.mech-best-week-col {
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.mech-best-player-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-2);
+}
+.mech-best-team {
+    font-style: normal;
+    font-size: var(--fs-10);
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+    .mech-stats-table-best .mech-stats-row {
+        grid-template-columns: 84px 62px 96px 54px;
+    }
+    .mech-stats-table-best .mech-best-player-col {
+        display: none;
+    }
+    .mech-stats-table-best .mech-stats-head span:nth-last-child(2) {
+        display: inline;
+    }
+}
