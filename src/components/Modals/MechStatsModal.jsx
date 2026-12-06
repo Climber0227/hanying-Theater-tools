@@ -244,11 +244,13 @@ export default function MechStatsModal({ onClose }) {
                                 <span className="mech-stats-src-col">来源</span>
                                 <span>最近</span>
                             </div>
-                            {sortedView.map(r => (
-                                <div className="mech-stats-row" key={`${r.zone}-${r.mech}`}>
+                            {sortedView.map(r => {
+                                const isNow = nowKeys.has(`${r.zone}|${r.mech}`);
+                                return (
+                                <div className={`mech-stats-row${isNow ? ' is-now' : ''}`} key={`${r.zone}-${r.mech}`}>
                                     <span className="mech-stats-zone">
+                                        {isNow && <em className="mech-stats-now">本周</em>}
                                         {r.zone}
-                                        {nowKeys.has(`${r.zone}|${r.mech}`) && <em className="mech-stats-now">本周</em>}
                                     </span>
                                     <span className="mech-stats-mech">{r.mech}</span>
                                     <span className="mech-stats-count">{r.count}</span>
@@ -263,7 +265,8 @@ export default function MechStatsModal({ onClose }) {
                                     </span>
                                     <span className="mech-stats-week">第{r.last}周</span>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                         {!view.length && <div className="mech-stats-empty">当前筛选下没有组合</div>}
                     </>

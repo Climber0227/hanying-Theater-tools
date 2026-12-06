@@ -1062,8 +1062,19 @@
     letter-spacing: 0.04em;
 }
 .mech-stats-zone {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
     color: var(--text);
     font-weight: 550;
+}
+.mech-stats-row.is-now {
+    background: rgba(47, 132, 79, .07);
+    box-shadow: inset 3px 0 0 rgba(47, 132, 79, .55);
+}
+.mech-stats-row.is-now .mech-stats-count {
+    color: #2f7d4d;
 }
 .mech-stats-mech {
     color: var(--text-2);
@@ -1132,7 +1143,7 @@
     color: var(--text-1);
 }
 .mech-stats-now {
-    margin-left: 4px;
+    flex: none;
     padding: 0 4px;
     border-radius: 3px;
     background: rgba(47, 132, 79, .12);
