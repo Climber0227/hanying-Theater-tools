@@ -72,14 +72,13 @@ export default function MechStatsModal({ onClose }) {
             for (const z of wk.z) {
                 // 防御旧版数据：旧结构里会把「熵钟异数」当成一个区，这里直接跳过
                 if (z.n === '熵钟异数') continue;
-                // 独立区与「熵钟异数内」的同一环境名分开计：熵钟异数本身不是区，它的两条环境才是
-                const src = z.src === 'entropy' ? 'entropy' : 'standalone';
+                // 熵钟异数内部的两个区直接并进同名区累加（暗影深林 + 困兽 = 独立区 + 熵钟内）
                 samples += 1;
-                const totalKey = `${z.n}|${src}`;
-                zoneTotal.set(totalKey, (zoneTotal.get(totalKey) || 0) + 1);
-                const key = `${z.n}|${z.m}|${src}`;
-                const row = rows.get(key) || { zone: z.n, mech: z.m, src, count: 0, last: 0, first: 0 };
+                zoneTotal.set(z.n, (zoneTotal.get(z.n) || 0) + 1);
+                const key = `${z.n}|${z.m}`;
+                const row = rows.get(key) || { zone: z.n, mech: z.m, count: 0, standalone: 0, inner: 0, last: 0, first: 0 };
                 row.count += 1;
+                if (z.src === 'entropy') row.inner += 1; else row.standalone += 1;
                 row.last = Math.max(row.last, wk.w);
                 row.first = row.first ? Math.min(row.first, wk.w) : wk.w;
                 rows.set(key, row);
@@ -87,10 +86,10 @@ export default function MechStatsModal({ onClose }) {
         }
         const list = [...rows.values()]
             .map(r => {
-                const total = zoneTotal.get(`${r.zone}|${r.src}`) || 1;
+                const total = zoneTotal.get(r.zone) || 1;
                 return { ...r, zoneTotal: total, rate: (r.count / total) * 100 };
             })
-            .sort((a, b) => b.count - a.count || a.zone.localeCompare(b.zone) || a.src.localeCompare(b.src));
+            .sort((a, b) => b.count - a.count || a.zone.localeCompare(b.zone));
         return { list, samples, periods, zoneTotal };
     }, [weeks, from, to]);
 
@@ -149,24 +148,25 @@ export default function MechStatsModal({ onClose }) {
                                 <span>最近</span>
                             </div>
                             {stats.list.map(r => (
-                                <div className="mech-stats-row" key={`${r.zone}-${r.mech}-${r.src}`}>
-                                    <span className="mech-stats-zone">
-                                        {r.zone}
-                                        {r.src === 'entropy' && <em className="mech-stats-tag">熵钟内</em>}
-                                    </span>
+                                <div className="mech-stats-row" key={`${r.zone}-${r.mech}`}>
+                                    <span className="mech-stats-zone">{r.zone}</span>
                                     <span className="mech-stats-mech">{r.mech}</span>
                                     <span className="mech-stats-count">{r.count}</span>
                                     <span className="mech-stats-bar-col">
                                         <i style={{ width: `${Math.max(4, (r.count / max) * 100)}%` }} />
                                         <em>{r.rate.toFixed(0)}%</em>
                                     </span>
-                                    <span className="mech-stats-src-col">{r.src === 'entropy' ? '熵钟内' : '独立区'}</span>
+                                    <span className="mech-stats-src-col">
+                                        {r.standalone > 0 && r.inner > 0
+                                            ? `独立${r.standalone}·熵钟${r.inner}`
+                                            : r.inner > 0 ? '熵钟内' : '独立区'}
+                                    </span>
                                     <span className="mech-stats-week">第{r.last}周</span>
                                 </div>
                             ))}
                         </div>
                         <p className="mech-stats-foot">
-                            计数口径：一条 = 某周某区 + 该区机制，天气词条不参与。熵钟异数本身不计数——它是变异区，里面含两个区（环境），这两个区各自与它的机制配对，各算一次，并在「区」末尾标「熵钟内」以区别于独立区。占比 = 次数 ÷ 该区（同来源）在区间内的总次数。
+                            计数口径：一条 = 某周某区 + 该区机制，天气词条不参与。熵钟异数本身不计数——它是变异区，里面含两个区（环境），这两个区各自与它的机制配对后直接累加到同名区上（例如 暗影深林 + 困兽犹斗 = 独立区 13 次 + 熵钟内 8 次 = 21 次）。占比 = 次数 ÷ 该区在区间内的总次数。
                         </p>
                     </>
                 )}
