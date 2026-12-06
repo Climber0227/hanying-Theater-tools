@@ -15,6 +15,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { buildCharElementMap, entropyEnvFlip, envNameOf } from './lib/entropy-env.mjs';
 
 const args = process.argv.slice(2);
 const rawDir = (() => {
@@ -82,6 +83,8 @@ for (const f of files) {
     const byId = new Map(zones.map(z => [z.id, z]));
     const entropy = zones.find(z => z.name === '熵钟异数');
     const entropyBuffs = entropy?.buffs?.map(b => b.name) || [];
+    const charEl = buildCharElementMap(zones, data.rankings);
+    const envFlip = entropyEnvFlip(entropy, data.rankings, charEl);
 
     for (const row of data.rankings) {
         for (const entry of row.zones || []) {
@@ -89,7 +92,7 @@ for (const f of files) {
             if (!meta) continue;
             const isEntropy = meta.name === '熵钟异数';
             const env = isEntropy
-                ? (entropyBuffs[entry.environment === 1 ? 1 : 0] || meta.name)
+                ? (envNameOf(entry, entropy, entropyBuffs, envFlip) || meta.name)
                 : meta.name;
             const mech = mechOf(meta.description);
             if (!env || !mech) continue;
