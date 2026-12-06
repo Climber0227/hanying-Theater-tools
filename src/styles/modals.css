@@ -1412,32 +1412,50 @@
 .env-tip-max {
     color: #b07a12;
 }
-.env-tip-foot {
-    font-size: 10.5px;
-    color: var(--text-3);
+.env-tip-plain {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
+.env-tip-sep {
+    height: 1px;
+    margin: 3px 0;
+    background: var(--line-soft);
+}
 .env-tip-player {
-    margin-top: auto;
     display: flex;
     align-items: center;
-    gap: 6px;
     min-width: 0;
 }
 .env-tip-player-name {
     flex: 1 1 auto;
     min-width: 0;
     font-size: 10.5px;
-    color: var(--text-2);
+    color: var(--text-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .env-tip-team {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 2px;
+}
+.env-tip-member {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    flex-shrink: 0;
+    min-width: 0;
+}
+.env-tip-mname {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .env-tip-av {
     position: relative;
@@ -1477,6 +1495,22 @@
     }
     .env-curve-svg {
         min-width: 0;
+    }
+    .env-tip {
+        padding: 6px 7px;
+    }
+    .env-tip-av {
+        width: 16px;
+        height: 16px;
+    }
+    .env-tip-member {
+        gap: 2px;
+    }
+    .env-tip-team {
+        gap: 2px 5px;
+    }
+    .env-tip-mname {
+        font-size: 9.5px;
     }
 }
 

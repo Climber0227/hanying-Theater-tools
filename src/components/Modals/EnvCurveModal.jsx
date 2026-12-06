@@ -174,8 +174,8 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
         else setHover(null);
     };
 
-    const tipW = narrow ? 158 : 190;
-    const tipH = narrow ? 128 : 134;
+    const tipW = narrow ? 168 : 198;
+    const tipH = narrow ? 158 : 156;
     let tipX = 0;
     let tipY = 0;
     if (hover != null) {
@@ -391,32 +391,37 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                                                     <b className="env-tip-avg">{fmtFull(points[hover].avg)}</b>
                                                 </div>
                                                 <div className="env-tip-line">
+                                                    <span className="env-tip-key">上榜</span>
+                                                    <span className="env-tip-plain">{points[hover].n} 人</span>
+                                                </div>
+                                                <div className="env-tip-sep" />
+                                                <div className="env-tip-line">
                                                     <span className="env-tip-key">最高分</span>
                                                     <b className="env-tip-max">{fmtFull(points[hover].max)}</b>
                                                 </div>
-                                                <div className="env-tip-foot">
-                                                    <span>上榜 {points[hover].n} 人</span>
-                                                </div>
                                                 <div className="env-tip-player">
-                                                    <span className="env-tip-player-name">{points[hover].player}</span>
-                                                    <span className="env-tip-team">
-                                                        {(points[hover].team || []).slice(0, 3).map((c, i) => {
-                                                            const icon = CHAR_ICONS[String(c.id)] || '';
-                                                            const src0 = icon && !String(icon).startsWith('http')
-                                                                ? getImageUrl(icon)
-                                                                : icon;
-                                                            const remote = icon && !String(icon).startsWith('http')
-                                                                ? `https://assets.huaxu.app/cn/${icon}.webp`
-                                                                : '';
-                                                            const label = `${c.name || ''}${c.grade ? ' · ' + c.grade : ''}`.trim();
-                                                            return (
-                                                                <i className="env-tip-av" key={i} title={label}>
+                                                    <span className="env-tip-player-name" title={points[hover].player}>
+                                                        {points[hover].player}
+                                                    </span>
+                                                </div>
+                                                <div className="env-tip-team">
+                                                    {(points[hover].team || []).slice(0, 3).map((c, i) => {
+                                                        const icon = CHAR_ICONS[String(c.id)] || '';
+                                                        const src0 = icon && !String(icon).startsWith('http')
+                                                            ? getImageUrl(icon)
+                                                            : icon;
+                                                        const remote = icon && !String(icon).startsWith('http')
+                                                            ? `https://assets.huaxu.app/cn/${icon}.webp`
+                                                            : '';
+                                                        const label = `${c.name || ''}${c.grade ? ' · ' + c.grade : ''}`.trim();
+                                                        return (
+                                                            <span className="env-tip-member" key={i} title={label}>
+                                                                <i className="env-tip-av">
                                                                     <i className="env-tip-av-ph">{String(c.name || '?').slice(0, 1)}</i>
                                                                     {src0 && (
                                                                         <img
                                                                             src={src0}
                                                                             alt={label}
-                                                                            title={label}
                                                                             decoding="async"
                                                                             data-remote={remote}
                                                                             onError={e => {
@@ -432,9 +437,10 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                                                                         />
                                                                     )}
                                                                 </i>
-                                                            );
-                                                        })}
-                                                    </span>
+                                                                <b className="env-tip-mname">{c.name}</b>
+                                                            </span>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         </foreignObject>
