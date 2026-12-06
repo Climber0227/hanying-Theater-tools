@@ -216,26 +216,37 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                     <div className="env-curve-daterange">
                         <label className="env-curve-range">
                             起始周
-                            <input
-                                type="number"
-                                value={from}
-                                placeholder={String(range.min)}
-                                min={range.min}
-                                max={range.max}
-                                onChange={e => setFrom(e.target.value)}
-                            />
+                            <select
+                                className="env-curve-week"
+                                value={String(fromWeek)}
+                                onChange={e => {
+                                    const v = Number(e.target.value);
+                                    setFrom(String(v));
+                                    // 起点超过终点时把终点拉到同一天，避免出现倒挂区间
+                                    if (!to || Number(to) < v) setTo(String(v));
+                                }}
+                            >
+                                {allPoints.map(p => (
+                                    <option key={p.w} value={p.w}>
+                                        第{p.w}周 · {dateOf(p.w, 'start')}
+                                    </option>
+                                ))}
+                            </select>
                         </label>
                         <span className="env-curve-dash">—</span>
                         <label className="env-curve-range">
                             结束周
-                            <input
-                                type="number"
-                                value={to}
-                                placeholder={String(range.max)}
-                                min={range.min}
-                                max={range.max}
+                            <select
+                                className="env-curve-week"
+                                value={String(toWeek)}
                                 onChange={e => setTo(e.target.value)}
-                            />
+                            >
+                                {allPoints.filter(p => p.w >= fromWeek).map(p => (
+                                    <option key={p.w} value={p.w}>
+                                        第{p.w}周 · {dateOf(p.w, 'finish')}
+                                    </option>
+                                ))}
+                            </select>
                         </label>
                     </div>
                     {(from !== '' || to !== '') && (

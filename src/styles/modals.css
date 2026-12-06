@@ -1415,3 +1415,26 @@
         width: 100%;
     }
 }
+
+.env-curve-week {
+    padding: 5px 8px;
+    font: inherit;
+    font-size: var(--fs-12);
+    color: var(--text);
+    background: var(--surface);
+    border: 0.5px solid var(--line-soft);
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+    max-width: 168px;
+    cursor: pointer;
+}
+.env-curve-week:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+@media (max-width: 700px) {
+    .env-curve-week {
+        max-width: none;
+        width: 100%;
+    }
+}
