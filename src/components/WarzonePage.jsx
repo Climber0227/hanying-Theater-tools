@@ -55,13 +55,6 @@ function DifficultySwitch({ difficulty, onChange }) {
     );
 }
 
-// 2026-10-18T21:00:00Z → 10.18
-function shortDate(iso) {
-    if (!iso) return '';
-    const m = String(iso).match(/^\d{4}-(\d{2})-(\d{2})/);
-    return m ? `${m[1]}.${m[2]}` : '';
-}
-
 // 2026-10-23T10:31:00.001381Z → 10-23 18:31（本地时区）
 function shortUpdated(iso) {
     if (!iso) return '';
@@ -78,8 +71,18 @@ export default function WarzonePage({ onOpenPlayer }) {
     const weekNo = week == null ? currentWeek : week;
     const dateLabel = useMemo(() => {
         const raw = String(meta.dateRange || '');
-        const parts = raw.split('~').map(s => shortDate(s.trim()));
-        return parts.length === 2 && parts[0] && parts[1] ? `${parts[0]} — ${parts[1]}` : '';
+        const iso = raw.split('~').map(s => String(s).trim());
+        if (iso.length !== 2) return '';
+        const parse = v => {
+            const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? { y: m[1], m: m[2], d: m[3] } : null;
+        };
+        const a = parse(iso[0]);
+        const b = parse(iso[1]);
+        if (!a || !b) return '';
+        // 同年：2026.09.14 — 09.21；跨年：2025.12.28 — 2026.01.04
+        if (a.y === b.y) return `${a.y}.${a.m}.${a.d} — ${b.m}.${b.d}`;
+        return `${a.y}.${a.m}.${a.d} — ${b.y}.${b.m}.${b.d}`;
     }, [meta.dateRange]);
     const updatedLabel = shortUpdated(meta.updatedAt);
 
