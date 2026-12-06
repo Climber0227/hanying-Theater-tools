@@ -85,7 +85,7 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                 </div>
                 <div className="panel-tools">
                     <RankingControls week={week} setWeek={setWeek} weekOptions={weekOptions} />
-                    <button className="mech-stats-btn" onClick={() => setModal('mech')} title="统计每个区 + 机制在历史上出现的次数">区×机制</button>
+                    <button className="mech-stats-btn" onClick={() => setModal('mech')} title="统计每个环境（区）与机制在历史上出现的次数">环境统计</button>
                     <button className="refresh-btn" onClick={refreshForce} disabled={loading}>
                         {loading ? '刷新中' : '刷新'}
                     </button>

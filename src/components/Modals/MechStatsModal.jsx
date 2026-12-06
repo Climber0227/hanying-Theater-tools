@@ -154,7 +154,7 @@ export default function MechStatsModal({ onClose }) {
 
     return (
         <Modal
-            title="区 × 机制 统计"
+            title="环境统计"
             sub={payload ? `第 ${from}–${to} 周 · ${rangeLabel} · ${stats.periods} 期` : '加载中'}
             onClose={onClose}
             wide
