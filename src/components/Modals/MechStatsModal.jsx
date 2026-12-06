@@ -11,7 +11,9 @@ import Modal from './Modal.jsx';
  * 数据：public/data/wz-mech-weeks.json（由 scripts/build-wz-mech-weeks.mjs 生成）
  */
 
-const DATA_URL = '/data/wz-mech-weeks.json';
+// 数据文件改版时递增版本号，避免浏览器/边缘缓存拿到旧结构
+const DATA_VERSION = '3';
+const DATA_URL = `/data/wz-mech-weeks.json?v=${DATA_VERSION}`;
 
 const PRESETS = [
     { key: 'all', label: '全部' },
@@ -30,7 +32,7 @@ export default function MechStatsModal({ onClose }) {
 
     useEffect(() => {
         let alive = true;
-        fetch(DATA_URL, { cache: 'force-cache' })
+        fetch(DATA_URL, { cache: 'no-store' })
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
             .then(json => {
                 if (!alive) return;
@@ -68,6 +70,8 @@ export default function MechStatsModal({ onClose }) {
             if (wk.w < from || wk.w > to) continue;
             periods += 1;
             for (const z of wk.z) {
+                // 防御旧版数据：旧结构里会把「熵钟异数」当成一个区，这里直接跳过
+                if (z.n === '熵钟异数') continue;
                 // 独立区与「熵钟异数内」的同一环境名分开计：熵钟异数本身不是区，它的两条环境才是
                 const src = z.src === 'entropy' ? 'entropy' : 'standalone';
                 samples += 1;
