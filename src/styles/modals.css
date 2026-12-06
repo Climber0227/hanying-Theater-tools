@@ -1101,6 +1101,50 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
+.mech-stats-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.mech-stats-select {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-1);
+    background: var(--surface-1);
+    color: var(--text-2);
+    font-size: var(--fs-12);
+}
+.mech-stats-reset {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-3);
+    font-size: var(--fs-12);
+    cursor: pointer;
+    text-decoration: underline;
+}
+.mech-stats-reset:hover {
+    color: var(--text-1);
+}
+.mech-stats-now {
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(47, 132, 79, .12);
+    color: #2f7d4d;
+    font-size: var(--fs-10);
+    font-style: normal;
+    font-weight: 500;
+    vertical-align: 1px;
+}
+.mech-stats-filtered {
+    color: var(--text-3);
+}
 .mech-stats-tag {
     margin-left: 4px;
     padding: 0 4px;
