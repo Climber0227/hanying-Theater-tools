@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
+import { CHAR_ICONS } from '../../data/charIcons.js';
+import { getImageUrl } from '../../api/config.js';
 
 /**
  * 最高分统计
@@ -7,12 +9,13 @@ import Modal from './Modal.jsx';
  * 每个「环境 × 机制」在 488 周以来的单区最高分，附周次 / 玩家 / 阵容。
  * 熵钟异数按 environment 下标拆成两个环境分别计数，不与同名普通区合并。
  */
-export default function BestScoreModal({ onClose }) {
+export default function BestScoreModal({ onClose, onJumpWeek }) {
     const [payload, setPayload] = useState(null);
     const [error, setError] = useState('');
     const [zoneSel, setZoneSel] = useState('all');
     const [mechSel, setMechSel] = useState('all');
     const [sortDir, setSortDir] = useState('desc');
+    const [failed, setFailed] = useState(() => new Set()); // 加载失败的头像，退化成首字胶囊
 
     useEffect(() => {
         let alive = true;
@@ -102,10 +105,48 @@ export default function BestScoreModal({ onClose }) {
                                     </span>
                                     <span className="mech-stats-mech">{r.mech}</span>
                                     <span className="mech-stats-best-score">{r.score.toLocaleString('en-US')}</span>
-                                    <span className="mech-best-week">第{r.week}周</span>
+                                    <span className="mech-best-week">
+                                        {onJumpWeek ? (
+                                            <button
+                                                className="best-week-link"
+                                                onClick={() => onJumpWeek(r.week)}
+                                                title={`打开第 ${r.week} 周的传奇档榜单`}
+                                            >
+                                                第{r.week}周
+                                            </button>
+                                        ) : `第${r.week}周`}
+                                    </span>
                                     <span className="mech-best-player-col">
-                                        {r.player}
-                                        <em className="mech-best-team">{(r.team || []).map(t => t.name).join(' / ')}</em>
+                                        <b className="best-player-name">{r.player}</b>
+                                        <span className="best-team-avatars">
+                                            {(r.team || []).slice(0, 3).map((c, i) => {
+                                                const icon = CHAR_ICONS[String(c.id)] || '';
+                                                const label = `${c.name || ''}${c.grade ? ' · ' + c.grade : ''}`.trim();
+                                                const src0 = icon && !String(icon).startsWith('http') ? getImageUrl(icon) : icon;
+                                                if (!icon || failed.has(src0)) {
+                                                    return (
+                                                        <i className="best-team-avatar ph" key={i} title={label}>
+                                                            {String(c.name || '?').slice(0, 1)}
+                                                        </i>
+                                                    );
+                                                }
+                                                return (
+                                                    <img
+                                                        key={i}
+                                                        className="best-team-avatar"
+                                                        src={src0}
+                                                        alt={label}
+                                                        title={label}
+                                                        decoding="async"
+                                                        onError={() => setFailed(prev => {
+                                                            const next = new Set(prev);
+                                                            next.add(src0);
+                                                            return next;
+                                                        })}
+                                                    />
+                                                );
+                                            })}
+                                        </span>
                                     </span>
                                 </div>
                             ))}

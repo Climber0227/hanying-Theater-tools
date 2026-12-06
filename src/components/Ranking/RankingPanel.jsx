@@ -30,7 +30,7 @@ function shortUpdated(iso) {
 }
 
 export default function RankingPanel({ warzone, onOpenPlayer }) {
-    const { difficulty, week, setWeek, zones, rankings, meta, weekOptions, prevSnapshot, loading, error, refresh, refreshForce, currentWeek } = warzone;
+    const { difficulty, setDifficulty, week, setWeek, zones, rankings, meta, weekOptions, prevSnapshot, loading, error, refresh, refreshForce, currentWeek } = warzone;
     const rk = useRankings(rankings, zones);
     const isMobile = useMediaQuery(MOBILE_QUERY);
 
@@ -247,7 +247,15 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                     <MechStatsModal onClose={() => setModal(null)} />
                 )}
                 {modal === 'best' && (
-                    <BestScoreModal onClose={() => setModal(null)} />
+                    <BestScoreModal
+                        onClose={() => setModal(null)}
+                        onJumpWeek={wk => {
+                            setModal(null);
+                            if (String(difficulty) !== '16') setDifficulty('16');
+                            setWeek(Number(wk));
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                    />
                 )}
                 {modal === 'team' && (
                     <TeamModal rankings={rankings} zones={zones} onClose={() => setModal(null)} />
