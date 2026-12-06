@@ -15,6 +15,7 @@ const RankingModal = lazy(() => import('../Modals/RankingModal.jsx'));
 const SaModal = lazy(() => import('../Modals/SaModal.jsx'));
 const CurveModal = lazy(() => import('../Modals/CurveModal.jsx'));
 const PlayerRankModal = lazy(() => import('../Modals/PlayerRankModal.jsx'));
+const MechStatsModal = lazy(() => import('../Modals/MechStatsModal.jsx'));
 
 const MODAL_FALLBACK = null;
 
@@ -84,6 +85,7 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                 </div>
                 <div className="panel-tools">
                     <RankingControls week={week} setWeek={setWeek} weekOptions={weekOptions} />
+                    <button className="mech-stats-btn" onClick={() => setModal('mech')} title="统计每个区 + 机制在历史上出现的次数">区×机制</button>
                     <button className="refresh-btn" onClick={refreshForce} disabled={loading}>
                         {loading ? '刷新中' : '刷新'}
                     </button>
@@ -238,6 +240,9 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
             <Suspense fallback={MODAL_FALLBACK}>
                 {modal === 'bracket' && (
                     <BracketModal rankings={rankings} zones={zones} difficulty={difficulty} onClose={() => setModal(null)} />
+                )}
+                {modal === 'mech' && (
+                    <MechStatsModal onClose={() => setModal(null)} />
                 )}
                 {modal === 'team' && (
                     <TeamModal rankings={rankings} zones={zones} onClose={() => setModal(null)} />

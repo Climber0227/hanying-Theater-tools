@@ -953,3 +953,172 @@
     .roster-span { margin-left: 0; width: 100%; order: 9; }
     .roster-toolbar { align-items: flex-start; }
 }
+
+
+/* ========== 区 × 机制 统计 ========== */
+.mech-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 2px 0;
+}
+.mech-stats-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.mech-stats-presets {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.mech-stats-chip {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-2);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: var(--fs-12);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.mech-stats-chip:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.mech-stats-chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+.mech-stats-range {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-12);
+    color: var(--text-3);
+}
+.mech-stats-range input {
+    width: 72px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-12);
+}
+.mech-stats-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-12);
+    color: var(--text-2);
+    cursor: pointer;
+}
+.mech-stats-toggle input {
+    accent-color: var(--accent);
+}
+.mech-stats-summary {
+    font-size: var(--fs-12);
+    color: var(--text-2);
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border-radius: var(--r-sm);
+}
+.mech-stats-summary b {
+    color: var(--text);
+    font-weight: 600;
+}
+.mech-stats-table {
+    max-height: min(58vh, 520px);
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+}
+.mech-stats-row {
+    display: grid;
+    grid-template-columns: 96px 104px 52px minmax(120px, 1fr) 62px;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    font-size: var(--fs-12);
+    border-bottom: 1px solid var(--line-soft);
+}
+.mech-stats-row:last-child {
+    border-bottom: 0;
+}
+.mech-stats-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface-2);
+    color: var(--text-3);
+    font-weight: 600;
+    font-size: var(--fs-11);
+    letter-spacing: 0.04em;
+}
+.mech-stats-zone {
+    color: var(--text);
+    font-weight: 550;
+}
+.mech-stats-mech {
+    color: var(--text-2);
+}
+.mech-stats-count {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.mech-stats-bar-col {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    height: 16px;
+}
+.mech-stats-bar-col i {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    opacity: 0.75;
+    flex: none;
+}
+.mech-stats-bar-col em {
+    font-style: normal;
+    color: var(--text-3);
+    font-size: var(--fs-11);
+    font-variant-numeric: tabular-nums;
+}
+.mech-stats-week {
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.mech-stats-empty {
+    padding: 28px 12px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: var(--fs-13);
+}
+.mech-stats-foot {
+    margin: 0;
+    font-size: var(--fs-11);
+    line-height: 1.7;
+    color: var(--text-3);
+}
+@media (max-width: 720px) {
+    .mech-stats-row {
+        grid-template-columns: 84px 78px 40px minmax(60px, 1fr);
+        gap: 8px;
+        padding: 7px 10px;
+    }
+    .mech-stats-week {
+        display: none;
+    }
+}

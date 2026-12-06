@@ -93,6 +93,28 @@
     cursor: default;
 }
 
+/* 区 × 机制 统计入口 */
+.mech-stats-btn {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface);
+    color: var(--text-2);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: var(--r-sm);
+    font-size: var(--fs-12);
+    font-weight: 550;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.mech-stats-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--line-strong);
+    color: var(--text);
+}
+
 /* 旧的整段说明（已收进筛选面板） */
 .filter-hint {
     display: none;
