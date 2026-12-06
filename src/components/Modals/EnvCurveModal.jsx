@@ -3,6 +3,9 @@ import Modal from './Modal.jsx';
 import useMediaQuery, { MOBILE_QUERY } from '../../hooks/useMediaQuery.js';
 import { weekWindow } from '../../utils/weekWindow.js';
 
+// 最高分用暖色，和蓝色均值拉开距离（灰蓝色太接近，看着像同一条线的两种深浅）
+const MAX_COLOR = '#b07a12';
+
 const fmtShort = v => {
     if (!Number.isFinite(v)) return '-';
     if (v >= 1e8) return (v / 1e8).toFixed(2) + ' 亿';
@@ -289,7 +292,7 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                                         <b className="chart-legend-value">{fmtShort(points[n - 1].avg)}</b>
                                     </span>
                                     <span className="chart-legend-item">
-                                        <span className="chart-legend-dot" style={{ background: '#94a3b8' }} />
+                                        <span className="chart-legend-dot" style={{ background: MAX_COLOR }} />
                                         最高分{narrow ? '' : '（末周）'}
                                         <b className="chart-legend-value">{fmtShort(points[n - 1].max)}</b>
                                     </span>
@@ -333,7 +336,7 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                                     ))}
 
                                     {areaPath && <path d={areaPath} fill="url(#envCurveFill)" />}
-                                    <Line pts={maxPts} color="#94a3b8" width={1.6} dash="4 4" />
+                                    <Line pts={maxPts} color={MAX_COLOR} width={1.8} dash="5 4" />
                                     <Line pts={avgPts} color="var(--accent)" width={2.4} />
 
                                     {avgPts.map((p, i) => (
