@@ -17,6 +17,7 @@ const CurveModal = lazy(() => import('../Modals/CurveModal.jsx'));
 const PlayerRankModal = lazy(() => import('../Modals/PlayerRankModal.jsx'));
 const MechStatsModal = lazy(() => import('../Modals/MechStatsModal.jsx'));
 const BestScoreModal = lazy(() => import('../Modals/BestScoreModal.jsx'));
+const EnvCurveModal = lazy(() => import('../Modals/EnvCurveModal.jsx'));
 
 const MODAL_FALLBACK = null;
 
@@ -88,6 +89,7 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                     <RankingControls week={week} setWeek={setWeek} weekOptions={weekOptions} />
                     <button className="mech-stats-btn" onClick={() => setModal('mech')} title="统计每个环境（区）与机制在历史上出现的次数">环境统计</button>
                     <button className="mech-stats-btn" onClick={() => setModal('best')} title="统计每个环境（区）× 机制的单区历史最高分">最高分统计</button>
+                    <button className="mech-stats-btn" onClick={() => setModal('curve')} title="看某个环境 × 机制在各周的单区分数上涨曲线与膨胀比">膨胀曲线</button>
                     <button className="refresh-btn" onClick={refreshForce} disabled={loading}>
                         {loading ? '刷新中' : '刷新'}
                     </button>
@@ -256,6 +258,9 @@ export default function RankingPanel({ warzone, onOpenPlayer }) {
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                     />
+                )}
+                {modal === 'curve' && (
+                    <EnvCurveModal onClose={() => setModal(null)} />
                 )}
                 {modal === 'team' && (
                     <TeamModal rankings={rankings} zones={zones} onClose={() => setModal(null)} />
