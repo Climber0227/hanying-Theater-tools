@@ -1,6 +1,16 @@
 // 更新日志数据（从 git 历史整理，倒序：最新的在最前）
 // 首页的悬浮更新公告只取前几条，完整列表在「更新日志」页。
+// 「本次更新」弹窗发给用户的条目 = 第一条；它的内容变了（改了 items），弹窗就会再弹一次。
 export const CHANGELOG = [
+    {
+        date: '2026-12-07',
+        items: [
+            '排行榜右上角新增「膨胀曲线」：按周看同一个区（环境）从第 488 周至今的分数走势，均值与最高分双线对比，并算出膨胀比',
+            '曲线可自己选起止周，选择器里带每周对应的日期；鼠标停在任意一周，会显示该周均值、最高分、上榜人数，以及拿最高分的玩家和那套三人阵容',
+            '悬浮卡片里均值用黑色实线同色、最高分用琥珀色虚线同色，一眼对得上；阵容带角色头像与名字',
+            '补齐 24 个新角色（渡边、赛琳娜、卡列尼娜等）的本地头像，弹窗与排行榜不再闪占位'
+        ]
+    },
     {
         date: '2026-12-06',
         items: [
@@ -134,3 +144,18 @@ export const CHANGELOG = [
         ]
     }
 ];
+
+// 「本次更新」弹窗取最新一条，并给一个稳定的版本 id：
+// id = 日期 + 条目内容哈希。只要新增一条或改了最新一条的文案，id 就变，弹窗会再弹一次；
+// 只改样式 / 修 bug 不动日志时 id 不变，老用户不会被反复打扰。
+function releaseHash(str) {
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+}
+
+export const LATEST_RELEASE = (() => {
+    const top = CHANGELOG[0];
+    if (!top || !top.items || !top.items.length) return null;
+    return { date: top.date, items: top.items, id: `${top.date}-${releaseHash(top.items.join('\n'))}` };
+})();
