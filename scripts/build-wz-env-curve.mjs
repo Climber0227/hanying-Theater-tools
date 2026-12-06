@@ -9,6 +9,7 @@
  *   avg  —— 该周该环境 top100 的平均单区分数（更抗噪声）
  *   top10—— 前 10 名的均值
  *   n    —— 该周该环境上榜人数
+ *   player/playerId/team —— 拿最高分那一行的玩家与阵容（tooltip 里展示）
  */
 import fs from 'fs';
 import path from 'path';
@@ -20,11 +21,19 @@ const rawDir = (() => {
 })();
 const OUT = 'public/data/wz-env-curve.json';
 
+const RANK_TO_GRADE = { 1: 'B', 2: 'A', 3: 'S', 4: 'SS', 5: 'SSS', 6: 'SSS+' };
+
 const mechOf = (desc) => {
     const s = String(desc || '');
     const cut = s.search(/[：:]/);
     return cut > 0 ? s.slice(0, cut).trim() : s.trim();
 };
+
+const teamOf = (entry) => (entry.characters || []).slice(0, 3).map(c => ({
+    id: c.id,
+    name: c.characterName || '',
+    grade: RANK_TO_GRADE[c.rank] || '',
+}));
 
 const files = fs.existsSync(rawDir)
     ? fs.readdirSync(rawDir).filter(f => /^\d+\.json$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b))
@@ -34,7 +43,7 @@ if (!files.length) {
     process.exit(1);
 }
 
-/** key → Map<week, number[]> */
+/** key → Map<week, Array<{score, player, playerId, team}>> */
 const buckets = new Map();
 const weekSet = new Set();
 let skipped = 0;
@@ -60,6 +69,7 @@ for (const f of files) {
     const entropyBuffs = entropy?.buffs?.map(b => b.name) || [];
 
     for (const row of data.rankings) {
+        const player = row.player || row.playerInfo || {};
         for (const entry of row.zones || []) {
             const meta = byId.get(entry.id);
             if (!meta || !(entry.score > 0)) continue;
@@ -71,7 +81,12 @@ for (const f of files) {
             if (!buckets.has(key)) buckets.set(key, new Map());
             const m = buckets.get(key);
             if (!m.has(week)) m.set(week, []);
-            m.get(week).push(entry.score);
+            m.get(week).push({
+                score: entry.score,
+                player: player.name || '',
+                playerId: player.id || '',
+                team: teamOf(entry),
+            });
         }
     }
 }
@@ -87,15 +102,20 @@ for (const [key, m] of buckets) {
     mechSet.add(mech);
     const points = [...m.entries()]
         .map(([w, arr]) => {
-            const sorted = [...arr].sort((a, b) => b - a);
-            const sum = sorted.reduce((a, b) => a + b, 0);
-            const top10 = sorted.slice(0, 10);
+            const sorted = [...arr].sort((a, b) => b.score - a.score);
+            const nums = sorted.map(x => x.score);
+            const sum = nums.reduce((a, b) => a + b, 0);
+            const top10 = nums.slice(0, 10);
+            const best = sorted[0];
             return {
                 w,
-                max: sorted[0],
-                avg: Math.round(sum / sorted.length),
+                max: nums[0],
+                avg: Math.round(sum / nums.length),
                 top10: Math.round(top10.reduce((a, b) => a + b, 0) / top10.length),
-                n: sorted.length,
+                n: nums.length,
+                player: best.player,
+                playerId: best.playerId,
+                team: best.team,
             };
         })
         .sort((a, b) => a.w - b.w);

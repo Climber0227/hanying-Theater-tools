@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import useMediaQuery, { MOBILE_QUERY } from '../../hooks/useMediaQuery.js';
 import { weekWindow } from '../../utils/weekWindow.js';
+import { CHAR_ICONS } from '../../data/charIcons.js';
+import { getImageUrl } from '../../api/config.js';
 
 // 最高分用暖色，和蓝色均值拉开距离（灰蓝色太接近，看着像同一条线的两种深浅）
 const MAX_COLOR = '#b07a12';
@@ -172,8 +174,8 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
         else setHover(null);
     };
 
-    const tipW = narrow ? 132 : 168;
-    const tipH = narrow ? 78 : 92;
+    const tipW = narrow ? 158 : 190;
+    const tipH = narrow ? 128 : 134;
     let tipX = 0;
     let tipY = 0;
     if (hover != null) {
@@ -379,24 +381,63 @@ export default function EnvCurveModal({ onClose, initialEnv, initialMech }) {
                                     })}
 
                                     {hover != null && (
-                                        <g>
-                                            <rect
-                                                x={tipX} y={tipY} width={tipW} height={tipH}
-                                                rx="8" fill="var(--surface)" stroke="var(--border)" strokeWidth="1"
-                                            />
-                                            <text x={tipX + 10} y={tipY + 18} className="env-tip-title">
-                                                第 {points[hover].w} 周 · {dateOf(points[hover].w, 'start')}
-                                            </text>
-                                            <text x={tipX + 10} y={tipY + 36} className="env-tip-row">
-                                                均值 {fmtFull(points[hover].avg)}
-                                            </text>
-                                            <text x={tipX + 10} y={tipY + 52} className="env-tip-row">
-                                                最高分 {fmtFull(points[hover].max)}
-                                            </text>
-                                            <text x={tipX + 10} y={tipY + 68} className="env-tip-row">
-                                                上榜 {points[hover].n} 人
-                                            </text>
-                                        </g>
+                                        <foreignObject x={tipX} y={tipY} width={tipW} height={tipH}>
+                                            <div className="env-tip">
+                                                <div className="env-tip-title">
+                                                    第 {points[hover].w} 周 · {dateOf(points[hover].w, 'start')}
+                                                </div>
+                                                <div className="env-tip-line">
+                                                    <span className="env-tip-key">均值</span>
+                                                    <b className="env-tip-avg">{fmtFull(points[hover].avg)}</b>
+                                                </div>
+                                                <div className="env-tip-line">
+                                                    <span className="env-tip-key">最高分</span>
+                                                    <b className="env-tip-max">{fmtFull(points[hover].max)}</b>
+                                                </div>
+                                                <div className="env-tip-foot">
+                                                    <span>上榜 {points[hover].n} 人</span>
+                                                </div>
+                                                <div className="env-tip-player">
+                                                    <span className="env-tip-player-name">{points[hover].player}</span>
+                                                    <span className="env-tip-team">
+                                                        {(points[hover].team || []).slice(0, 3).map((c, i) => {
+                                                            const icon = CHAR_ICONS[String(c.id)] || '';
+                                                            const src0 = icon && !String(icon).startsWith('http')
+                                                                ? getImageUrl(icon)
+                                                                : icon;
+                                                            const remote = icon && !String(icon).startsWith('http')
+                                                                ? `https://assets.huaxu.app/cn/${icon}.webp`
+                                                                : '';
+                                                            const label = `${c.name || ''}${c.grade ? ' · ' + c.grade : ''}`.trim();
+                                                            return (
+                                                                <i className="env-tip-av" key={i} title={label}>
+                                                                    <i className="env-tip-av-ph">{String(c.name || '?').slice(0, 1)}</i>
+                                                                    {src0 && (
+                                                                        <img
+                                                                            src={src0}
+                                                                            alt={label}
+                                                                            title={label}
+                                                                            decoding="async"
+                                                                            data-remote={remote}
+                                                                            onError={e => {
+                                                                                const img = e.currentTarget;
+                                                                                const r = img.dataset.remote;
+                                                                                if (r && img.src !== r) {
+                                                                                    img.dataset.remote = '';
+                                                                                    img.src = r;
+                                                                                    return;
+                                                                                }
+                                                                                img.classList.add('dead');
+                                                                            }}
+                                                                        />
+                                                                    )}
+                                                                </i>
+                                                            );
+                                                        })}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </foreignObject>
                                     )}
                                 </svg>
                                 <div className="curve-chart-axis">
