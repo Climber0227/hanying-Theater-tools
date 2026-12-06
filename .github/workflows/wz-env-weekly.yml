@@ -8,6 +8,8 @@ name: Weekly warzone env stats
 on:
   schedule:
     - cron: '40 22 * * 0'
+    # 兜底：GitHub 的定时任务经常延迟甚至漏跑，1 小时后再试一次（数据没变会自动跳过提交）
+    - cron: '0 1 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -59,11 +61,14 @@ jobs:
       - name: 增量更新 wz-zone-best.json（只刷新新高分）
         run: node scripts/build-wz-zone-best.mjs --merge --raw-dir tmp/wz-best
 
+      - name: 生成 wz-env-curve.json（膨胀曲线）
+        run: node scripts/build-wz-env-curve.mjs
+
       - name: 提交并推送
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add public/data/wz-env.json public/data/wz-mech-weeks.json public/data/wz-zone-best.json
+          git add public/data/wz-env.json public/data/wz-mech-weeks.json public/data/wz-zone-best.json public/data/wz-env-curve.json
           if git diff --cached --quiet; then
             echo '数据无变化，跳过提交'
             exit 0
