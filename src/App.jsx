@@ -12,7 +12,6 @@ const PlayerPage = lazy(() => import('./components/PlayerPage.jsx'));
 const PpcPage = lazy(() => import('./components/PpcPage.jsx'));
 const MinePage = lazy(() => import('./components/MinePage.jsx'));
 const ChangelogPage = lazy(() => import('./components/ChangelogPage.jsx'));
-const StatsPage = lazy(() => import('./components/StatsPage.jsx'));
 const UpdateNoticeModal = lazy(() => import('./components/Modals/UpdateNoticeModal.jsx'));
 
 // 已经看过哪一版「本次更新」：值 = LATEST_RELEASE.id（日期 + 文案哈希）
@@ -30,7 +29,7 @@ export default function App() {
     // 页面状态持久化：URL hash（刷新/分享保留当前页）
     const [page, setPage] = useState(() => {
         const h = window.location.hash.replace(/^#\/?/, '');
-        return ['warzone', 'player', 'ppc', 'mine', 'stats', 'changelog'].includes(h) ? h : 'warzone';
+        return ['warzone', 'player', 'ppc', 'mine', 'changelog'].includes(h) ? h : 'warzone';
     });
     const [pendingPlayerId, setPendingPlayerId] = useState(null);
     const [notice, setNotice] = useState(null);
@@ -62,7 +61,6 @@ export default function App() {
                 import('./components/PlayerPage.jsx');
                 import('./components/PpcPage.jsx');
                 import('./components/MinePage.jsx');
-                import('./components/StatsPage.jsx');
                 import('./components/ChangelogPage.jsx');
             },
             { timeout: 4000 }
@@ -109,7 +107,6 @@ export default function App() {
                         {page === 'player' && <PlayerPage pendingPlayerId={pendingPlayerId} />}
                         {page === 'ppc' && <PpcPage onOpenPlayer={openPlayer} />}
                         {page === 'mine' && <MinePage />}
-                        {page === 'stats' && <StatsPage />}
                         {page === 'changelog' && <ChangelogPage />}
                     </Suspense>
                 </div>
