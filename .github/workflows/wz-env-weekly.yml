@@ -1,0 +1,64 @@
+name: Weekly warzone env stats
+
+# 每周一 06:40 CST（= 周日 22:40 UTC）把新一周的「区 + 机制」环境写进数据文件。
+# 战区周一 05:00 CST 刷新，留 100 分钟余量；上一周会重抓一次，确认结算后的最终环境。
+# 注意：workflow 必须在默认分支（main）上存在才会被定时触发，
+# 所以这个文件在 main 与 refactor-react 上各有一份；真正的数据提交发生在 refactor-react。
+
+on:
+  schedule:
+    - cron: '40 22 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wz-env-weekly
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor-react
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装 curl_cffi
+        run: pip install curl_cffi
+
+      - name: 抓取新一周原始环境（curl_cffi 过 Cloudflare）
+        run: |
+          LAST=$(node -e "const d=require('./public/data/wz-env.json');process.stdout.write(String(d[d.length-1].week))")
+          echo "本地最新周 = $LAST"
+          python scripts/wz_env_fetch.py --from $((LAST-1)) --out tmp/wz-env-raw
+
+      - name: 生成 wz-env.json（只覆盖抓到的周）
+        run: |
+          LAST=$(node -e "const d=require('./public/data/wz-env.json');process.stdout.write(String(d[d.length-1].week))")
+          node scripts/build-wz-env.mjs --raw-dir tmp/wz-env-raw --from $((LAST-1)) --merge
+
+      - name: 生成 wz-mech-weeks.json
+        run: node scripts/build-wz-mech-weeks.mjs
+
+      - name: 提交并推送
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add public/data/wz-env.json public/data/wz-mech-weeks.json
+          if git diff --cached --quiet; then
+            echo '数据无变化，跳过提交'
+            exit 0
+          fi
+          WEEK=$(node -e "const d=require('./public/data/wz-env.json');process.stdout.write(String(d[d.length-1].week))")
+          git commit -m "chore(data): 自动更新第 ${WEEK} 周战区环境与区×机制统计"
+          git push
