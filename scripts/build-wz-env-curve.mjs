@@ -125,14 +125,47 @@ for (const [key, m] of buckets) {
     series[key] = points;
 }
 
+// --merge：CI 里 tmp/wz-best 只有刚抓的一两周，直接把整份文件覆盖掉会把历史曲线清空。
+// 合并规则：本次抓到的周以最新结果为准，其余周沿用既有文件里的点。
+const MERGE = args.includes('--merge');
+let prev = null;
+if (MERGE && fs.existsSync(OUT)) {
+    try {
+        prev = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    } catch {
+        console.warn('既有曲线文件解析失败，按全量重建处理');
+    }
+}
+if (prev && prev.series) {
+    const fresh = new Set([...weekSet].map(Number));
+    let carried = 0;
+    for (const [key, points] of Object.entries(prev.series)) {
+        const kept = (points || []).filter(p => !fresh.has(Number(p.w)));
+        if (!kept.length) continue;
+        carried += kept.length;
+        series[key] = (series[key] || []).concat(kept).sort((a, b) => a.w - b.w);
+    }
+    for (const w of prev.weekList || []) weekSet.add(Number(w));
+    if (carried) console.log(`合并既有曲线：沿用 ${carried} 个历史数据点`);
+}
+
+const mergedWeeks = [...weekSet].sort((a, b) => a - b);
+const mergedEnvs = new Set(envSet);
+const mergedMechs = new Set(mechSet);
+for (const key of Object.keys(series)) {
+    const [env, mech] = key.split('|');
+    mergedEnvs.add(env);
+    mergedMechs.add(mech);
+}
+
 const payload = {
     generated: new Date().toISOString(),
     tier: 16,
     tierLabel: '传奇 (80-120)',
-    weeks: weeks.length ? `${weeks[0]}–${weeks[weeks.length - 1]}` : '',
-    weekList: weeks,
-    envs: [...envSet].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
-    mechs: [...mechSet].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    weeks: mergedWeeks.length ? `${mergedWeeks[0]}–${mergedWeeks[mergedWeeks.length - 1]}` : '',
+    weekList: mergedWeeks,
+    envs: [...mergedEnvs].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    mechs: [...mergedMechs].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
     series,
 };
 
@@ -140,4 +173,7 @@ fs.mkdirSync('public/data', { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(payload));
 const keys = Object.keys(series).length;
 const pts = Object.values(series).reduce((a, b) => a + b.length, 0);
-console.log(`覆盖 ${weeks.length} 周（跳过 ${skipped}），组合 ${keys} 个 / 数据点 ${pts} 个 → ${OUT}`);
+console.log(`覆盖 ${mergedWeeks.length} 周（本次解析 ${weeks.length} 周，跳过 ${skipped}），组合 ${keys} 个 / 数据点 ${pts} 个 → ${OUT}`);
+if (prev && prev.weekList && mergedWeeks.length < prev.weekList.length) {
+    console.warn(`⚠ 周次从 ${prev.weekList.length} 掉到 ${mergedWeeks.length}，请检查原始数据`);
+}
