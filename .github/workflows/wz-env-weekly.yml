@@ -61,8 +61,8 @@ jobs:
       - name: 增量更新 wz-zone-best.json（只刷新新高分）
         run: node scripts/build-wz-zone-best.mjs --merge --raw-dir tmp/wz-best
 
-      - name: 生成 wz-env-curve.json（膨胀曲线）
-        run: node scripts/build-wz-env-curve.mjs
+      - name: 生成 wz-env-curve.json（膨胀曲线，与既有文件合并，CI 只抓了两周不能整份覆盖）
+        run: node scripts/build-wz-env-curve.mjs --merge --raw-dir tmp/wz-best
 
       - name: 提交并推送
         run: |
